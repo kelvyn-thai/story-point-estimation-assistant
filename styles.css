@@ -38,6 +38,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .install-row { margin-top: auto; }
 .install-row[hidden], .shell.collapsed .install-row { display: none; }
 .install-row .btn { width: 100%; }
+.install-note { margin: 6px 0 0; font-size: 12px; }
+.install-row [hidden] { display: none; }
 .nav { display: flex; flex-direction: column; gap: 6px; }
 .nav button { display: flex; align-items: center; gap: 10px; border: 0; background: transparent; border-radius: 8px; padding: 10px 12px; cursor: pointer; text-align: left; font-weight: 600; color: var(--muted); }
 .nav button:hover { background: var(--accent-soft); color: var(--accent-ink); }
