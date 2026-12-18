@@ -85,6 +85,16 @@
     return allowed.includes(t) ? t : null;
   }
 
+  function reconcileDraft(framework, draft) {
+    let changed = false;
+    for (const st of draft.subtasks || []) {
+      const ts = reconcileTS(framework, st.refId, st.ts);
+      if (ts !== toTS(st.ts)) changed = true;
+      st.ts = ts;
+    }
+    return changed;
+  }
+
   function parseTSValues(text) {
     const s = String(text || '').trim();
     const range = s.match(/^(\d+)\s*[-–]\s*(\d+)$/);
@@ -327,7 +337,7 @@
       for (const g of r.split.groups) o.push(`- ${g.title}: ${fmt(g.ts)} ${unitLabel(ab, g.ts)} → ${g.sp.value ?? 'n/a'} SP${g.sp.overridden ? ' (override)' : g.band && g.band.low !== g.band.high ? ` (review ${g.band.low}–${g.band.high})` : ''}`);
       o.push(r.split.check.ok ? `- Reconciles with original ${fmt(r.split.check.original)} ${unitLabel(ab, r.split.check.original)}. Group SPs are independent re-estimates and may not sum to the parent SP.` : '- WARNING: split does not reconcile (see split editor).');
       o.push('- Deployability of each group is not asserted; confirm dependencies before claiming a production release.');
-    } else o.push(r.exceeds ? '- Capacity exceeded: review the scope for splitting (no split defined).' : '- No split needed or defined.');
+    } else o.push(r.exceeds ? '- Capacity exceeded: review the scope for splitting (no split defined).' : r.partial ? '- Partial estimation: capacity fit cannot be confirmed until every subtask is assessed. No split is defined.' : '- No split needed or defined.');
     o.push('', '## 10. Official vs proposed', `- Official (Jira): ${ticket && ticket.officialSP != null ? ticket.officialSP : 'n/a'}`, `- Calculated suggestion: ${r.suggested ?? 'n/a'}`, `- Proposed (user-selected): ${r.sp.value ?? 'n/a'}`);
     o.push('', '## 11. Team reference stories');
     const rs = settings.calibration.refStories;
@@ -352,7 +362,7 @@
 
   const api = {
     CUSTOM_REF, ADJUST_KEYS, unitLabel, REF_ROWS,
-    defaultFramework, defaultSettings, toTS, totalTS, allowedValues, reconcileTS, parseTSValues,
+    defaultFramework, defaultSettings, toTS, totalTS, allowedValues, reconcileTS, reconcileDraft, parseTSValues,
     baselineCapacity, availableCapacity, utilization, rawSP, cleanScale, nearestScale, spBand, effectiveSP,
     calibrationStatus, groupTotals, suggestSplit, moveSubtask, checkSplit, groupEstimates, compute,
     planningPoker, frameworkMarkdown, reportMarkdown, explainMarkdown, calcLines, fmt,

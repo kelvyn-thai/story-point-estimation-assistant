@@ -130,7 +130,7 @@ test('client: only read tools are ever called', async () => {
 
 test('client: request failure rejects; ambiguous or missing site fails closed', async () => {
   const boom = Object.assign(new Error('network down'), { code: 'tool_error' });
-  await assert.rejects(J.createClient(fakeMcp({ searchJiraIssuesUsingJql: boom }), () => 'demo.example.com').loadIssues({}, ''), /network down/);
+  await assert.rejects(J.createClient(fakeMcp({ searchJiraIssuesUsingJql: boom }), () => 'c1').loadIssues({}, ''), /network down/);
   await assert.rejects(J.createClient(fakeMcp({ getAccessibleAtlassianResources: wrap({ resources: [] }) }), () => '').loadIssues({}, ''), { code: 'no_site' });
   const two = wrap({ resources: [{ cloudId: 'a', url: 'u' }, { cloudId: 'b', url: 'v' }] });
   await assert.rejects(J.createClient(fakeMcp({ getAccessibleAtlassianResources: two }), () => '').loadIssues({}, ''), { code: 'ambiguous_site' });
@@ -139,13 +139,13 @@ test('client: request failure rejects; ambiguous or missing site fails closed', 
 test('client: pages through nextPageToken', async () => {
   let n = 0;
   const mcp = { async callTool() { n++; return wrap({ issues: [issue({ key: 'D-' + n })], isLast: n >= 3, nextPageToken: 'tok' }); } };
-  const list = await J.createClient(mcp, () => 'demo.example.com').loadIssues({}, '');
+  const list = await J.createClient(mcp, () => 'c1').loadIssues({}, '');
   assert.equal(list.length, 3);
 });
 
 test('empty sprint returns an empty list', async () => {
   const mcp = fakeMcp({ searchJiraIssuesUsingJql: wrap({ issues: [], isLast: true }) });
-  assert.equal((await J.createClient(mcp, () => 'demo.example.com').loadIssues({ project: 'DEMO' }, '')).length, 0);
+  assert.equal((await J.createClient(mcp, () => 'c1').loadIssues({ project: 'DEMO' }, '')).length, 0);
 });
 
 test('object-form (ADF) descriptions become text, not [object Object]', () => {
@@ -161,7 +161,7 @@ test('client uses the discovered cloud id and flags truncated pagination', async
   const mcp = { async callTool(s, tool, input) {
     if (tool === 'getAccessibleAtlassianResources') return wrap({ resources: [{ cloudId: 'cid-1', url: 'https://demo.example.com' }] });
     seen.push(input.cloudId);
-    return wrap({ issues: [issue()], isLast: false, nextPageToken: 't' });
+    return wrap({ issues: [issue({ key: 'DEMO-' + seen.length })], isLast: false, nextPageToken: 't' });
   } };
   const list = await J.createClient(mcp, () => '').loadIssues({ project: 'DEMO' }, '');
   assert.equal(list.length, 5);
@@ -227,7 +227,7 @@ test('parseSingle: zero or several nodes and junk fail closed', () => {
 
 test('client.loadIssue handles the live getJiraIssue shape', async () => {
   const mcp = fakeMcp({ getJiraIssue: { payload: JSON.stringify({ issues: { nodes: [liveIssue()] } }) } });
-  assert.equal((await J.createClient(mcp, () => 'demo.example.com').loadIssue('DEMO-1')).key, 'DEMO-1');
+  assert.equal((await J.createClient(mcp, () => 'c1').loadIssue('DEMO-1')).key, 'DEMO-1');
 });
 
 test('customFields: Story Points {id,value}, Sprint array with boardId, parent {id,key,fields} all parse', () => {
@@ -318,4 +318,54 @@ test('server discovery: nothing exposing the tool is not_connected, a renamed se
     await assert.rejects(J.createClient(mcp, () => 'c1').loadIssues({}, ''), { code });
     assert.equal(mcp.calls.length, 0);
   }
+});
+
+const sites = () => wrap({ resources: [{ cloudId: 'cid-a', url: 'https://alpha.example.com' }, { cloudId: 'cid-b', url: 'https://beta.example.com' }] });
+const searchCloudIds = (mcp) => mcp.calls.filter((c) => c.tool === 'searchJiraIssuesUsingJql').map((c) => c.input.cloudId);
+const siteMcp = () => fakeMcp({ getAccessibleAtlassianResources: sites(), searchJiraIssuesUsingJql: okSearch });
+
+test('site: hostname is resolved to the matching cloud id and cached', async () => {
+  const mcp = siteMcp();
+  const c = J.createClient(mcp, () => 'Beta.Example.com');
+  const list = await c.loadIssues({}, '');
+  await c.loadSubtasks('DEMO-1');
+  assert.deepEqual(searchCloudIds(mcp), ['cid-b', 'cid-b']);
+  assert.equal(mcp.calls.filter((x) => x.tool === 'getAccessibleAtlassianResources').length, 1);
+  assert.match(list[0].url, /^https:\/\/beta\.example\.com\/browse\//i);
+});
+
+test('site: scheme and trailing slash are ignored when matching the host', async () => {
+  const mcp = siteMcp();
+  await J.createClient(mcp, () => 'https://alpha.example.com/').loadIssues({}, '');
+  assert.deepEqual(searchCloudIds(mcp), ['cid-a']);
+});
+
+test('site: unknown hostname fails with site_not_found and sends no search', async () => {
+  const mcp = siteMcp();
+  await assert.rejects(J.createClient(mcp, () => 'your-team.atlassian.net').loadIssues({}, ''), { code: 'site_not_found' });
+  assert.deepEqual(searchCloudIds(mcp), []);
+});
+
+test('site: a plain cloud id is used directly without listing sites', async () => {
+  const mcp = siteMcp();
+  await J.createClient(mcp, () => '0b7c1a52-1111-4222-8333-444455556666').loadIssues({}, '');
+  assert.deepEqual(searchCloudIds(mcp), ['0b7c1a52-1111-4222-8333-444455556666']);
+  assert.equal(mcp.calls.some((x) => x.tool === 'getAccessibleAtlassianResources'), false);
+});
+
+test('site: blank falls back to the single accessible site', async () => {
+  const one = fakeMcp({ getAccessibleAtlassianResources: wrap({ resources: [{ cloudId: 'cid-a', url: 'https://alpha.example.com' }] }), searchJiraIssuesUsingJql: okSearch });
+  await J.createClient(one, () => '').loadIssues({}, '');
+  assert.deepEqual(searchCloudIds(one), ['cid-a']);
+});
+
+test('searchAll drops repeated issue keys across pages and keeps first-seen order', async () => {
+  const pages = [
+    wrap({ issues: [issue({ key: 'D-1' }), issue({ key: 'D-2' }), issue({ key: 'D-1' })], isLast: false, nextPageToken: 't' }),
+    wrap({ issues: [issue({ key: 'D-2' }), issue({ key: 'D-3' })], isLast: true }),
+  ];
+  let n = 0;
+  const mcp = { async callTool() { return pages[n++]; } };
+  const list = await J.createClient(mcp, () => 'c1').loadIssues({}, '');
+  assert.deepEqual(list.map((i) => i.key), ['D-1', 'D-2', 'D-3']);
 });
