@@ -14,6 +14,7 @@
         refs: fw.refs.filter((r) => r && r.id).map((r) => ({ id: String(r.id), task: text(r.task, ''), complexity: text(r.complexity, ''), work: text(r.work, ''), values: Array.isArray(r.values) ? r.values.map(Number).filter((n) => n > 0) : [] })),
       };
     }
+    d.framework.abbr = d.framework.abbr === 'TS' && saved.unitMigrated !== true ? 'Coin' : d.framework.abbr;
     const c = saved.capacity || {};
     d.capacity = { historicalSubtasks: num(c.historicalSubtasks, 5), avgTS: num(c.avgTS, 3), override: c.override === null || c.override === undefined || c.override === '' ? null : num(c.override, null), evidence: text(c.evidence, '') };
     const k = saved.calibration || {};

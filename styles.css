@@ -206,3 +206,9 @@ h1, h2 { text-wrap: balance; }
 }
 
 select.chosen { border-color: var(--accent); background: var(--accent-soft); font-weight: 700; }
+
+.coin-val { display: inline-flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
+.coin { width: 16px; height: 16px; flex: none; fill: none; stroke: #CA8A04; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.coin.coin-lg { width: 22px; height: 22px; }
+.coin-val select, .coin-val input { min-width: 0; }
+.coin-val { vertical-align: middle; }

@@ -28,7 +28,7 @@ test('framework: all 20 original reference tasks and values preserved', () => {
   assert.deepEqual(byTask['Upgrade library version'], [5, 8, 13]);
   assert.deepEqual(byTask['Refactor large frontend code'], [8, 13]);
   assert.equal(fw.measurement, 'Technical Size');
-  assert.equal(fw.abbr, 'TS');
+  assert.equal(fw.abbr, 'Coin');
 });
 
 test('framework: renaming terminology leaves numeric values untouched', () => {
@@ -321,4 +321,24 @@ test('partial estimation flags unassessed subtasks and the text never claims a c
   assert.match(C.calcLines(s, draft, r).join('\n'), /Partial estimation/);
   assert.doesNotMatch(C.explainMarkdown(s, draft, null), /Fits available capacity/);
   assert.match(C.explainMarkdown(s, draft, null), /Partial estimation/);
+});
+
+test('unitLabel pluralizes word units longer than 3 letters and leaves short units alone', () => {
+  assert.equal(C.unitLabel('Coin', 1), 'Coin');
+  assert.equal(C.unitLabel('Coin', 3), 'Coins');
+  assert.equal(C.unitLabel('Coin', 0), 'Coins');
+  assert.equal(C.unitLabel('Coin', 1.5), 'Coins');
+  assert.equal(C.unitLabel('EU', 3), 'EU');
+  assert.equal(C.unitLabel('TS', 3), 'TS');
+  assert.equal(C.unitLabel('Unit', 2), 'Units');
+});
+
+test('text outputs say Coins with no icon or emoji and numbers are unchanged', () => {
+  const s = C.defaultSettings();
+  const t = { key: 'DEMO-1', title: 'Demo', source: 'demo', officialSP: null };
+  const d = { subtasks: sample() };
+  const all = [C.reportMarkdown(s, d, t), C.explainMarkdown(s, d, t), C.planningPoker(s, d, t), C.frameworkMarkdown(s.framework)].join('\n');
+  assert.match(all, /28 Coins/);
+  assert.match(all, /28 × \(3 \/ 15\) = 5\.6/);
+  assert.doesNotMatch(all, /\bTS\b|<svg|🪙/);
 });
