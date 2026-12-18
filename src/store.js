@@ -29,7 +29,7 @@
   }
 
   function normalizeDraft(saved) {
-    const d = { subtasks: [], groups: [], spOverride: null, capacityAdjust: { leave: 0, other: 0, meetings: 0, incidents: 0 }, assumptions: '', risks: '', dependencies: '' };
+    const d = { subtasks: [], groups: [], spOverride: null, capacityOverride: null, capacityAdjust: { leave: 0, other: 0, meetings: 0, incidents: 0 }, assumptions: '', risks: '', dependencies: '' };
     if (!saved || typeof saved !== 'object') return d;
     const seen = new Set();
     d.subtasks = Array.isArray(saved.subtasks) ? saved.subtasks.filter((s) => s && s.id && !seen.has(String(s.id)) && seen.add(String(s.id))).map((s) => ({
@@ -42,6 +42,7 @@
       spOverride: g.spOverride && typeof g.spOverride === 'object' ? { value: num(g.spOverride.value, ''), reason: text(g.spOverride.reason, '') } : null,
     })) : [];
     d.spOverride = saved.spOverride && typeof saved.spOverride === 'object' ? { value: num(saved.spOverride.value, ''), reason: text(saved.spOverride.reason, '') } : null;
+    d.capacityOverride = saved.capacityOverride === null || saved.capacityOverride === undefined || saved.capacityOverride === '' ? null : Math.max(0, num(saved.capacityOverride, 0));
     const a = saved.capacityAdjust || {};
     for (const k of Core.ADJUST_KEYS) d.capacityAdjust[k] = Math.max(0, num(a[k], 0));
     d.assumptions = text(saved.assumptions, '');

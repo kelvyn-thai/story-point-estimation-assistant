@@ -195,3 +195,5 @@ h1, h2 { text-wrap: balance; }
   .skeleton { animation: none; }
   .toast { transition: none; }
 }
+
+select.chosen { border-color: var(--accent); background: var(--accent-soft); font-weight: 700; }
