@@ -59,6 +59,23 @@ The repository is not an installable package. The only path verified so far (**o
 4. Connect your Jira connector (the name `Atlassian MCP` worked in one real run). In **Settings**, set a default Jira project key, then press **Refresh Jira data** on the Estimation tab.
 5. No Jira? The page opens with synthetic demo data, and **Import ticket** accepts pasted Jira JSON or manual entry.
 
+### Quick start with Claude
+
+Open a Claude Code session that can publish Artifacts and paste this prompt. **Not yet verified:** the steps above are the observed path; this prompt asks Claude to do them for you and has not been run end to end.
+
+```text
+Create a private Claude Artifact from https://github.com/kelvyn-thai/story-point-estimation-assistant (main branch).
+
+1. Publish only index.html, styles.css and src/*.js. Leave out tests/, demo/, scripts/, docs/ and release/.
+2. Declare exactly the capabilities in release/capabilities.json: db, user, and mcp for server "Atlassian MCP" with the tools getAccessibleAtlassianResources, searchJiraIssuesUsingJql and getJiraIssue. Add nothing else.
+3. Keep it private. Return the link.
+4. If publishing or declaring capabilities is not available in this session, say so plainly and stop.
+
+I will open the link and click Allow on the permission prompt myself.
+```
+
+You still open the link, approve the permission prompt and connect Jira yourself.
+
 ![Settings](docs/images/settings-capacity-calibration.png)
 
 Details: [docs/user-guide.md](docs/user-guide.md).
