@@ -210,15 +210,32 @@
     return opts.map((o) => h('option', { value: o.value, selected: String(o.value) === String(value) }, o.label));
   }
 
-  const installRow = h('div', { class: 'install-row', hidden: true }, h('button', { class: 'btn small', type: 'button', id: 'install', title: 'Install as an app' }, 'Install as an app'));
+  const installBtn = h('button', { class: 'btn small', type: 'button', id: 'install', title: 'Install as an app', hidden: true }, 'Install as an app');
+  const installNote = h('p', { class: 'muted install-note', id: 'install-note', hidden: true });
+  const installRow = h('div', { class: 'install-row', hidden: true }, installBtn, installNote);
 
   async function offerInstall() {
     try {
       const desktop = await window.claude?.use?.('desktop');
       if (!desktop?.install || desktop.fs) return;
-      if ((await desktop.install.state()) !== 'available') return;
-      installRow.firstChild.onclick = () => desktop.install.request();
-      installRow.hidden = false;
+      const state = await desktop.install.state();
+      if (state === 'installed') {
+        installNote.textContent = 'Running as installed app';
+        installNote.hidden = false;
+        installRow.hidden = false;
+      } else if (state === 'available') {
+        installBtn.onclick = async () => {
+          installBtn.disabled = true;
+          installNote.hidden = true;
+          try { await desktop.install.request(); } catch (e) {
+            installNote.textContent = 'Install failed. Try again from the Claude desktop app.';
+            installNote.hidden = false;
+          }
+          installBtn.disabled = false;
+        };
+        installBtn.hidden = false;
+        installRow.hidden = false;
+      }
     } catch (e) { installRow.hidden = true; }
   }
 

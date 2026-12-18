@@ -32,7 +32,7 @@
   };
   const desktopMode = new URLSearchParams(location.search).get('desktop') || 'none';
   window.__installRequests = 0;
-  if (desktopMode !== 'none') ns.desktop = { install: { async state() { return desktopMode; }, async request() { window.__installRequests += 1; console.log('desktop.install.request'); } } };
+  if (desktopMode !== 'none') ns.desktop = { install: { async state() { return desktopMode === 'fail' ? 'available' : desktopMode; }, async request() { window.__installRequests += 1; console.log('desktop.install.request'); if (desktopMode === 'fail') throw new Error('install failed'); } } };
   window.__db = mem;
   window.claude = { use: async (name) => (name in ns ? ns[name] : null) };
 })();

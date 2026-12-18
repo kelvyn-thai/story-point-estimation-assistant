@@ -52,7 +52,7 @@ The `«` button collapses the rail to icons. The choice is saved per user when s
 
 ## Install as an app
 
-Inside the Claude desktop app, when installing the page is available, a small **Install as an app** button appears at the bottom of the expanded left rail. It is hidden everywhere else (other browsers, the collapsed rail) and the app works the same without it. Only checked against a local fake runtime, not verified for every setup.
+Inside the Claude desktop app, when installing the page is available, a small **Install as an app** button appears at the bottom of the expanded left rail. If the page is already installed, the same spot shows a muted "Running as installed app" line instead. If the request fails, the line "Install failed. Try again from the Claude desktop app." appears and the button stays available. Nothing shows in other browsers or on the collapsed rail, and the app works the same without it. Verified only against a local fake runtime, not in the real Claude desktop app or every setup.
 
 ## Without Jira (demo mode)
 
