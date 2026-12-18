@@ -202,11 +202,31 @@
 
   function createClient(mcp, getSite) {
     let cloud = null;
+    let serverChecked = false;
+    async function ensureServer() {
+      if (serverChecked) return;
+      let hosts = null;
+      if (typeof mcp.listTools === 'function') {
+        try {
+          const r = await mcp.listTools();
+          const servers = r && Array.isArray(r.servers) ? r.servers : [];
+          hosts = servers.filter((x) => x && x.kind !== 'artifact' && Array.isArray(x.tools) && x.tools.some((t) => t && t.name === 'searchJiraIssuesUsingJql')).map((x) => x.server);
+        } catch (e) { hosts = null; }
+      }
+      if (hosts && hosts.length === 0) throw new JiraError('not_connected', 'No connected server offers the Jira read tools. Connect the Jira connector and reload.');
+      if (hosts && !hosts.includes('Atlassian MCP')) throw new JiraError('server_renamed', 'Jira tools are offered by a server named differently from the one this page declares. The page declaration needs updating.');
+      serverChecked = true;
+    }
+    function okResult(res, tool) {
+      if (res && res.isError) throw new JiraError('tool_error', 'Jira tool ' + tool + ' returned an error.');
+      return res;
+    }
     async function cloudId() {
+      await ensureServer();
       const site = str(getSite());
       if (site) return site;
       if (cloud) return cloud.cloudId;
-      const res = await mcp.callTool('Atlassian MCP', 'getAccessibleAtlassianResources', {});
+      const res = okResult(await mcp.callTool('Atlassian MCP', 'getAccessibleAtlassianResources', {}), 'getAccessibleAtlassianResources');
       const list = parseResources(res);
       if (list.length === 0) throw new JiraError('no_site', 'No Jira site is accessible. Set the Jira site in Settings.');
       if (list.length > 1) throw new JiraError('ambiguous_site', 'Several Jira sites are accessible. Set the Jira site in Settings.');
@@ -217,7 +237,7 @@
       const id = await cloudId();
       const input = { cloudId: id, jql, view: 'evidence', maxResults: 100 };
       if (token) input.nextPageToken = token;
-      const res = await mcp.callTool('Atlassian MCP', 'searchJiraIssuesUsingJql', input);
+      const res = okResult(await mcp.callTool('Atlassian MCP', 'searchJiraIssuesUsingJql', input), 'searchJiraIssuesUsingJql');
       return parseSearch(res, getSite() || (cloud && cloud.url) || id);
     }
     async function searchAll(jql) {
@@ -237,7 +257,7 @@
       loadSubtasks: (key) => searchAll('parent = ' + jqlQuote(key) + ' ORDER BY created ASC'),
       async loadIssue(key) {
         const id = await cloudId();
-        const res = await mcp.callTool('Atlassian MCP', 'getJiraIssue', { cloudId: id, issueIdOrKey: key, view: 'evidence' });
+        const res = okResult(await mcp.callTool('Atlassian MCP', 'getJiraIssue', { cloudId: id, issueIdOrKey: key, view: 'evidence' }), 'getJiraIssue');
         return parseSingle(res, getSite() || (cloud && cloud.url) || id);
       },
     };

@@ -279,3 +279,43 @@ test('parseResources accepts a bare array, resources, id or cloudId', () => {
   assert.deepEqual(J.parseResources({ structuredContent: { resources: [{ cloudId: 'c1', url: '' }] } }), [{ cloudId: 'c1', url: '' }]);
   assert.throws(() => J.parseResources({ x: 1 }), /Shape: /);
 });
+
+const withTools = (mcp, servers, fail) => Object.assign(mcp, { async listTools() { if (fail) throw new Error('nope'); return { servers }; } });
+const jiraServer = (name, kind) => ({ server: name, kind: kind || 'mcp', tools: [{ name: 'searchJiraIssuesUsingJql' }, { name: 'getJiraIssue' }] });
+const okSearch = { payload: JSON.stringify({ issues: [issue()] }) };
+const errResult = { isError: true, content: [{ type: 'text', text: 'SECRET-TICKET-TEXT DEMO-1' }] };
+
+test('isError results throw a fixed tool_error without leaking the result text', async () => {
+  for (const [tool, run] of [
+    ['searchJiraIssuesUsingJql', (c) => c.loadIssues({}, 'x')],
+    ['getAccessibleAtlassianResources', (c) => c.loadIssue('DEMO-1')],
+    ['getJiraIssue', (c) => c.loadIssue('DEMO-1')],
+  ]) {
+    const responses = { getAccessibleAtlassianResources: { payload: JSON.stringify([{ id: 'c1', url: 'https://x.example.com' }]) }, searchJiraIssuesUsingJql: okSearch, getJiraIssue: okSearch };
+    responses[tool] = errResult;
+    const client = J.createClient(fakeMcp(responses), tool === 'getAccessibleAtlassianResources' ? () => '' : () => 'c1');
+    await assert.rejects(run(client), (e) => {
+      assert.equal(e.code, 'tool_error');
+      assert.match(e.message, new RegExp(tool));
+      assert.doesNotMatch(e.message, /SECRET|DEMO-1/);
+      assert.equal(J.classify(e).code, 'tool_error');
+      return true;
+    });
+  }
+  assert.equal((await J.createClient(fakeMcp({ searchJiraIssuesUsingJql: okSearch }), () => 'c1').loadIssues({}, '')).length, 1);
+});
+
+test('server discovery: skips artifact servers, falls back when listTools is missing or throws', async () => {
+  const ok = { searchJiraIssuesUsingJql: okSearch };
+  assert.equal((await J.createClient(withTools(fakeMcp(ok), [jiraServer('Atlassian MCP')]), () => 'c1').loadIssues({}, '')).length, 1);
+  assert.equal((await J.createClient(fakeMcp(ok), () => 'c1').loadIssues({}, '')).length, 1);
+  assert.equal((await J.createClient(withTools(fakeMcp(ok), [], true), () => 'c1').loadIssues({}, '')).length, 1);
+});
+
+test('server discovery: nothing exposing the tool is not_connected, a renamed server is reported, no call is made', async () => {
+  for (const [servers, code] of [[[], 'not_connected'], [[jiraServer('Atlassian MCP', 'artifact')], 'not_connected'], [[jiraServer('Other Jira')], 'server_renamed']]) {
+    const mcp = withTools(fakeMcp({ searchJiraIssuesUsingJql: okSearch }), servers);
+    await assert.rejects(J.createClient(mcp, () => 'c1').loadIssues({}, ''), { code });
+    assert.equal(mcp.calls.length, 0);
+  }
+});
