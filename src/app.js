@@ -210,6 +210,18 @@
     return opts.map((o) => h('option', { value: o.value, selected: String(o.value) === String(value) }, o.label));
   }
 
+  const installRow = h('div', { class: 'install-row', hidden: true }, h('button', { class: 'btn small', type: 'button', id: 'install', title: 'Install as an app' }, 'Install as an app'));
+
+  async function offerInstall() {
+    try {
+      const desktop = await window.claude?.use?.('desktop');
+      if (!desktop?.install || desktop.fs) return;
+      if ((await desktop.install.state()) !== 'available') return;
+      installRow.firstChild.onclick = () => desktop.install.request();
+      installRow.hidden = false;
+    } catch (e) { installRow.hidden = true; }
+  }
+
   function renderShell() {
     const app = document.getElementById('app');
     clear(app);
@@ -219,7 +231,7 @@
     app.append(h('div', { class: 'shell' + (S.navCollapsed ? ' collapsed' : '') },
       h('aside', { class: 'sidebar', id: 'side-nav' },
         h('div', { class: 'side-top' }, h('div', { class: 'brand' }, 'Estimation Assistant', h('small', null, 'Prepare before Planning Poker')), toggle),
-        h('nav', { class: 'nav', role: 'tablist', 'aria-label': 'Main', 'aria-orientation': 'vertical' }, tab('estimation', 'Estimation'), tab('settings', 'Settings'))),
+        h('nav', { class: 'nav', role: 'tablist', 'aria-label': 'Main', 'aria-orientation': 'vertical' }, tab('estimation', 'Estimation'), tab('settings', 'Settings')), installRow),
       h('main', { class: 'main', id: 'panel', role: 'tabpanel', 'aria-labelledby': 'tab-' + S.tab })));
     paintNav();
     renderMain();
@@ -836,4 +848,5 @@
   const datalist = h('datalist', { id: 'ts-scale' }, [1, 2, 3, 5, 8, 13].map((n) => h('option', { value: n })));
   document.body.append(datalist);
   start();
+  offerInstall();
 })();

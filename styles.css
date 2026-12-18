@@ -35,6 +35,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .shell.collapsed .nav button { padding: 10px; justify-content: center; }
 .brand { font-weight: 700; font-size: 15px; padding: 0 6px; }
 .brand small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; margin-top: 2px; }
+.install-row { margin-top: auto; }
+.install-row[hidden], .shell.collapsed .install-row { display: none; }
+.install-row .btn { width: 100%; }
 .nav { display: flex; flex-direction: column; gap: 6px; }
 .nav button { display: flex; align-items: center; gap: 10px; border: 0; background: transparent; border-radius: 8px; padding: 10px 12px; cursor: pointer; text-align: left; font-weight: 600; color: var(--muted); }
 .nav button:hover { background: var(--accent-soft); color: var(--accent-ink); }
@@ -170,7 +173,7 @@ tfoot td { background: var(--accent-soft); font-weight: 700; }
   .notes-grid, .grid3 { grid-template-columns: 1fr; }
 }
 @media (max-width: 800px) {
-  .nav-toggle { display: none; }
+  .nav-toggle, .install-row { display: none; }
   .shell, .shell.collapsed { grid-template-columns: 1fr; }
   .shell.collapsed .brand, .shell.collapsed .nav-label { display: initial; }
   .shell.collapsed .nav-ico { display: none; }
