@@ -297,30 +297,29 @@
     const assignees = [...new Set(inS.map((t) => t.assignee).filter(Boolean))].sort();
     const hasUnassigned = inS.some((t) => !t.assignee);
     const types = [...new Set(S.tickets.map((t) => t.type).filter(Boolean))].sort();
-    const vis = visibleTickets();
     const rerender = () => renderMain();
 
     const sprintSel = h('select', { id: 'f-sprint', onchange: (e) => { S.filter.sprint = e.target.value; S.filter.assignee = ''; keepTicketOrFirst(); } },
       optionList([{ value: '', label: 'All sprints' }, ...sprints.map((s) => ({ value: s.name, label: s.name + (s.state === 'active' ? ' (current)' : s.state === 'future' ? ' (upcoming)' : '') }))], S.filter.sprint));
     const asgSel = h('select', { id: 'f-assignee', onchange: (e) => { S.filter.assignee = e.target.value; keepTicketOrFirst(); } },
       optionList([{ value: '', label: 'All assignees' }, ...assignees.map((a) => ({ value: a, label: a })), ...(hasUnassigned ? [{ value: '__none__', label: 'Unassigned' }] : [])], S.filter.assignee));
-    const tkSel = h('select', { id: 'f-ticket', onchange: (e) => selectTicket(e.target.value), disabled: !vis.length },
-      vis.length ? optionList(vis.map((t) => ({ value: t.key, label: t.key + ' · ' + t.title })), S.ticketKey) : [h('option', { value: '' }, 'No tickets')]);
-    if (vis.length && !vis.some((t) => t.key === S.ticketKey)) tkSel.insertBefore(h('option', { value: '', selected: true }, 'Select a ticket'), tkSel.firstChild);
+    const tkSel = h('select', { id: 'f-ticket', onchange: (e) => selectTicket(e.target.value) });
+    fillTicketSelect();
 
     const search = h('input', { type: 'search', id: 'f-q', value: S.filter.query, placeholder: 'Search key or title', 'aria-label': 'Search by issue key or title',
       onkeydown: (e) => { if (e.key === 'Enter') searchCommit(e.target.value); },
-      oninput: (e) => { S.filter.query = e.target.value; refreshTicketSelect(); } });
+      oninput: (e) => { S.filter.query = e.target.value; fillTicketSelect(); } });
     const typeSel = h('select', { id: 'f-type', 'aria-label': 'Filter by issue type', onchange: (e) => { S.filter.type = e.target.value; keepTicketOrFirst(); } },
       optionList([{ value: '', label: 'All issue types' }, ...types.map((x) => ({ value: x, label: x }))], S.filter.type));
 
-    function refreshTicketSelect() {
-      const v = visibleTickets();
+    function fillTicketSelect() {
+      const v = visibleTickets(), active = ticket();
+      const list = active && !v.includes(active) ? v.concat(active) : v;
       clear(tkSel);
-      if (!v.length) { tkSel.append(h('option', { value: '' }, 'No tickets')); tkSel.disabled = true; return; }
-      tkSel.disabled = false;
-      if (!v.some((t) => t.key === S.ticketKey)) tkSel.append(h('option', { value: '', selected: true }, 'Select a ticket'));
-      v.forEach((t) => tkSel.append(h('option', { value: t.key, selected: t.key === S.ticketKey }, t.key + ' · ' + t.title)));
+      tkSel.disabled = !list.length;
+      if (!list.length) { tkSel.append(h('option', { value: '' }, 'No tickets')); return; }
+      if (!active) tkSel.append(h('option', { value: '', selected: true }, 'Select a ticket'));
+      list.forEach((t) => tkSel.append(h('option', { value: t.key, selected: t.key === S.ticketKey }, t.key + ' · ' + t.title)));
     }
     async function searchCommit(q) {
       S.filter.query = q;
@@ -329,9 +328,8 @@
     }
     function keepTicketOrFirst() {
       const v = visibleTickets();
-      if (v.some((t) => t.key === S.ticketKey)) rerender();
-      else if (v.length) selectTicket(v[0].key);
-      else { S.ticketKey = null; rerender(); }
+      if (!ticket() && v.length) selectTicket(v[0].key);
+      else rerender();
     }
 
     return h('div', null,
