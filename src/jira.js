@@ -108,6 +108,14 @@
     return /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(s) ? 'https://' + s : '';
   }
 
+  function hostOf(v) {
+    return str(v).trim().replace(/^https?:\/\//i, '').replace(/[/?#].*$/, '').toLowerCase();
+  }
+
+  function isHostLike(v) {
+    return v.includes('.') || /^https?:/i.test(v);
+  }
+
   function parseIssue(raw, site) {
     if (!raw || !raw.key || !raw.fields) throw new JiraError('unexpected_shape', 'Issue is missing key or fields.');
     const f = raw.fields;
@@ -202,6 +210,7 @@
 
   function createClient(mcp, getSite) {
     let cloud = null;
+    let resolved = null;
     let serverChecked = false;
     async function ensureServer() {
       if (serverChecked) return;
@@ -221,13 +230,24 @@
       if (res && res.isError) throw new JiraError('tool_error', 'Jira tool ' + tool + ' returned an error.');
       return res;
     }
+    async function accessibleSites() {
+      const res = okResult(await mcp.callTool('Atlassian MCP', 'getAccessibleAtlassianResources', {}), 'getAccessibleAtlassianResources');
+      return parseResources(res);
+    }
     async function cloudId() {
       await ensureServer();
-      const site = str(getSite());
+      const site = str(getSite()).trim();
+      if (isHostLike(site)) {
+        if (resolved && resolved.site === site) return resolved.cloudId;
+        const host = hostOf(site);
+        const hit = (await accessibleSites()).find((r) => hostOf(r.url) === host);
+        if (!hit) throw new JiraError('site_not_found', 'The Jira site was not found among the accessible Jira sites. Check the Jira site in Settings.');
+        resolved = { site, cloudId: hit.cloudId };
+        return hit.cloudId;
+      }
       if (site) return site;
       if (cloud) return cloud.cloudId;
-      const res = okResult(await mcp.callTool('Atlassian MCP', 'getAccessibleAtlassianResources', {}), 'getAccessibleAtlassianResources');
-      const list = parseResources(res);
+      const list = await accessibleSites();
       if (list.length === 0) throw new JiraError('no_site', 'No Jira site is accessible. Set the Jira site in Settings.');
       if (list.length > 1) throw new JiraError('ambiguous_site', 'Several Jira sites are accessible. Set the Jira site in Settings.');
       cloud = list[0];
@@ -242,10 +262,11 @@
     }
     async function searchAll(jql) {
       let all = [], token = null;
+      const seen = new Set();
       let truncated = false;
       for (let page = 0; page < 5; page++) {
         const r = await search(jql, token);
-        all = all.concat(r.issues);
+        all = all.concat(r.issues.filter((i) => !seen.has(i.key) && seen.add(i.key)));
         truncated = !!r.next;
         if (!r.next) break;
         token = r.next;
