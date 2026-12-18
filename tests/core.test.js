@@ -110,9 +110,11 @@ test('Story Points: invalid reference or empty total gives n/a, never NaN', () =
   assert.equal(C.compute(C.defaultSettings(), { subtasks: [] }).suggested, null);
 });
 
-test('Story Points: override needs a reason, otherwise the suggestion stands', () => {
+test('Story Points: a chosen value differing from the suggestion applies without a reason', () => {
   assert.deepEqual(C.effectiveSP(5, { value: 8, reason: 'unknown build risk' }), { value: 8, overridden: true });
-  assert.deepEqual(C.effectiveSP(5, { value: 8, reason: '  ' }), { value: 5, overridden: false });
+  assert.deepEqual(C.effectiveSP(5, { value: 8, reason: '  ' }), { value: 8, overridden: true });
+  assert.deepEqual(C.effectiveSP(5, { value: 8 }), { value: 8, overridden: true });
+  assert.deepEqual(C.effectiveSP(5, { value: 5 }), { value: 5, overridden: false });
   assert.deepEqual(C.effectiveSP(5, { value: 'x', reason: 'r' }), { value: 5, overridden: false });
   assert.deepEqual(C.effectiveSP(5, undefined), { value: 5, overridden: false });
 });
@@ -287,11 +289,27 @@ test('split: moving to an unknown group changes nothing', () => {
   assert.deepEqual(C.moveSubtask(g, 's0', 'missing'), g);
 });
 
-test('override reason is needed only when the chosen SP differs from the suggestion', () => {
-  assert.equal(C.overrideNeedsReason(5, { value: 5, reason: '' }), false);
-  assert.equal(C.overrideNeedsReason(5, { value: 8, reason: '' }), true);
-  assert.equal(C.overrideNeedsReason(5, null), false);
-  assert.deepEqual(C.effectiveSP(5, { value: 5, reason: '' }), { value: 5, overridden: false });
+test('report and explain text: no reason, equivalents, adjustments or assumptions section', () => {
+  const s = C.defaultSettings();
+  const t = { key: 'DEMO-1', title: 'Demo', source: 'demo', officialSP: null };
+  const d = { subtasks: sample(), spOverride: { value: 8, reason: 'old reason' }, capacityAdjust: { leave: 0, other: 0, meetings: 0, incidents: 0 }, assumptions: 'A', risks: 'R', dependencies: 'D' };
+  const all = [C.reportMarkdown(s, d, t), C.explainMarkdown(s, d, t), C.planningPoker(s, d, t), C.calcLines(s, d, C.compute(s, d)).join('\n')].join('\n');
+  assert.match(all, /User-selected proposed SP: 8/);
+  assert.doesNotMatch(all, /old reason|reason|equivalents|adjustment|Risks, uncertainty/i);
+});
+
+test('legacy non-zero adjustments still reduce capacity and are named only when active', () => {
+  const s = C.defaultSettings();
+  const d = { subtasks: sample(), capacityAdjust: { leave: 3, other: 0, meetings: 0, incidents: 0 } };
+  assert.equal(C.compute(s, d).capacity.available, 12);
+  assert.match(C.calcLines(s, d, C.compute(s, d)).join('\n'), /adjustments 3/);
+});
+
+test('draft capacity override replaces the baseline, blank falls back, zero means zero', () => {
+  const s = C.defaultSettings();
+  assert.equal(C.compute(s, { subtasks: sample(), capacityOverride: 28 }).util.percent, 100);
+  assert.equal(C.compute(s, { subtasks: sample(), capacityOverride: null }).util.percent, 187);
+  assert.equal(C.compute(s, { subtasks: sample(), capacityOverride: 0 }).util, null);
 });
 
 test('partial estimation flags unassessed subtasks and the text never claims a capacity fit', () => {

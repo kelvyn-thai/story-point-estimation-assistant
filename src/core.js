@@ -99,8 +99,10 @@
 
   const ADJUST_KEYS = ['leave', 'other', 'meetings', 'incidents'];
 
-  function availableCapacity(cap, adjust) {
-    const ov = cap.override === null || cap.override === undefined || cap.override === '' ? NaN : Number(cap.override);
+  function availableCapacity(cap, adjust, draftOverride) {
+    const own = draftOverride === null || draftOverride === undefined || draftOverride === '' ? NaN : Number(draftOverride);
+    const saved = cap.override === null || cap.override === undefined || cap.override === '' ? NaN : Number(cap.override);
+    const ov = Number.isFinite(own) && own >= 0 ? own : saved;
     const base = Number.isFinite(ov) && ov >= 0 ? ov : baselineCapacity(cap);
     let minus = 0;
     for (const k of ADJUST_KEYS) {
@@ -147,14 +149,8 @@
 
   function effectiveSP(suggested, override) {
     const v = Number(override && override.value);
-    const reason = String((override && override.reason) || '').trim();
-    if (override && Number.isFinite(v) && v > 0 && v !== suggested && reason) return { value: v, overridden: true };
+    if (override && Number.isFinite(v) && v > 0 && v !== suggested) return { value: v, overridden: true };
     return { value: suggested, overridden: false };
-  }
-
-  function overrideNeedsReason(suggested, override) {
-    const v = Number(override && override.value);
-    return Number.isFinite(v) && v > 0 && v !== suggested;
   }
 
   function calibrationStatus(cal) {
@@ -238,7 +234,7 @@
   function compute(settings, draft) {
     const subtasks = draft.subtasks || [];
     const t = totalTS(subtasks);
-    const cap = availableCapacity(settings.capacity, draft.capacityAdjust);
+    const cap = availableCapacity(settings.capacity, draft.capacityAdjust, draft.capacityOverride);
     const cal = settings.calibration;
     const raw = rawSP(t.total, cal.refTS, cal.refSP);
     const suggested = nearestScale(raw, cal.scale);
@@ -267,12 +263,12 @@
     if (r.partial) lines.push(`Partial estimation: ${r.ts.unassessed} of ${r.ts.assessed + r.ts.unassessed} subtask(s) not assessed yet, so the totals below are not final`);
     lines.push(`Total Technical Size = ${fmt(r.ts.total)} ${ab} (${r.ts.assessed} assessed, ${r.ts.unassessed} unassessed and not counted)`);
     lines.push(`Historical capacity: ${settings.capacity.historicalSubtasks} subtasks × ${settings.capacity.avgTS} ${ab} = ${fmt(r.baseline)} ${ab}/sprint (historical reference, not a delivery target)`);
-    lines.push(`Available capacity: ${fmt(r.capacity.available)} ${ab} (base ${fmt(r.capacity.base)} minus adjustments ${fmt(r.capacity.minus)})`);
+    lines.push(r.capacity.minus > 0 ? `Available capacity: ${fmt(r.capacity.available)} ${ab} (base ${fmt(r.capacity.base)} minus adjustments ${fmt(r.capacity.minus)})` : `Available capacity: ${fmt(r.capacity.available)} ${ab}`);
     lines.push(`Story Point calibration: ${cal.refTS} ${ab} ≈ ${cal.refSP} SP (${r.calibrationStatus})`);
     lines.push(r.raw === null ? 'Raw SP: n/a' : `Raw SP: ${fmt(r.ts.total)} × (${cal.refSP} / ${cal.refTS}) = ${fmt(r.raw)}`);
     lines.push(`Suggested SP (nearest on scale ${cleanScale(cal.scale).join(', ')}): ${r.suggested ?? 'n/a'}`);
-    if (r.sp.overridden) lines.push(`User-selected proposed SP: ${r.sp.value} — reason: ${draft.spOverride.reason}`);
-    lines.push(r.util ? `Capacity utilization: ${fmt(r.ts.total)} / ${fmt(r.capacity.available)} = ${r.util.percent}% (${fmt(r.util.ratio)} sprint-capacity equivalents, not a delivery date)${r.partial && !r.exceeds ? '; capacity fit not confirmed until all subtasks are assessed' : ''}` : 'Capacity utilization: unavailable (no available capacity)');
+    if (r.sp.overridden) lines.push(`User-selected proposed SP: ${r.sp.value} (suggestion was ${r.suggested})`);
+    lines.push(r.util ? `Capacity utilization: ${fmt(r.ts.total)} / ${fmt(r.capacity.available)} = ${r.util.percent}% (not a delivery date)${r.partial && !r.exceeds ? '; capacity fit not confirmed until all subtasks are assessed' : ''}` : 'Capacity utilization: unavailable (no available capacity)');
     return lines;
   }
 
@@ -317,7 +313,7 @@
     for (const s of draft.subtasks || []) {
       const ref = s.refId === CUSTOM_REF ? 'Custom assessment' : ((settings.framework.refs.find((x) => x.id === s.refId) || {}).task || '—');
       const tsv = toTS(s.ts);
-      const notes = [s.notes, s.override ? `Override: ${s.override}` : ''].filter(Boolean).join(' · ');
+      const notes = s.notes || '';
       o.push(`| ${s.title || '(untitled)'} | ${s.source === 'jira' ? 'Jira ' + (s.key || '') : 'Proposed (local)'} | ${ref} | ${tsv === null ? 'UNASSESSED' : tsv} | ${notes.replace(/\|/g, '/')} |`);
     }
     o.push('', '## 5–8. Calculation', ...calcLines(settings, draft, r).map((l) => '- ' + l), '');
@@ -327,10 +323,8 @@
       o.push(r.split.check.ok ? `- Reconciles with original ${fmt(r.split.check.original)} ${ab}. Group SPs are independent re-estimates and may not sum to the parent SP.` : '- WARNING: split does not reconcile (see split editor).');
       o.push('- Deployability of each group is not asserted; confirm dependencies before claiming a production release.');
     } else o.push(r.exceeds ? '- Capacity exceeded: review the scope for splitting (no split defined).' : '- No split needed or defined.');
-    o.push('', '## 10. Risks, uncertainty and assumptions');
-    o.push(`- Assumptions: ${draft.assumptions || '—'}`, `- Risks: ${draft.risks || '—'}`, `- Dependencies: ${draft.dependencies || '—'}`);
-    o.push('', '## 11. Official vs proposed', `- Official (Jira): ${ticket && ticket.officialSP != null ? ticket.officialSP : 'n/a'}`, `- Calculated suggestion: ${r.suggested ?? 'n/a'}`, `- Proposed (user-selected): ${r.sp.value ?? 'n/a'}`);
-    o.push('', '## 12. Team reference stories');
+    o.push('', '## 10. Official vs proposed', `- Official (Jira): ${ticket && ticket.officialSP != null ? ticket.officialSP : 'n/a'}`, `- Calculated suggestion: ${r.suggested ?? 'n/a'}`, `- Proposed (user-selected): ${r.sp.value ?? 'n/a'}`);
+    o.push('', '## 11. Team reference stories');
     const rs = settings.calibration.refStories;
     if (rs.length) rs.forEach((x) => o.push(`- ${x.key}: ${x.ts} ${ab} → ${x.sp} SP agreed${x.note ? ' — ' + x.note : ''}`));
     else o.push('- None recorded; the baseline is an assumption.');
@@ -353,7 +347,7 @@
 
   const api = {
     CUSTOM_REF, ADJUST_KEYS, REF_ROWS,
-    defaultFramework, defaultSettings, toTS, totalTS, allowedValues, reconcileTS, overrideNeedsReason, parseTSValues,
+    defaultFramework, defaultSettings, toTS, totalTS, allowedValues, reconcileTS, parseTSValues,
     baselineCapacity, availableCapacity, utilization, rawSP, cleanScale, nearestScale, spBand, effectiveSP,
     calibrationStatus, groupTotals, suggestSplit, moveSubtask, checkSplit, groupEstimates, compute,
     planningPoker, frameworkMarkdown, reportMarkdown, explainMarkdown, calcLines, fmt,

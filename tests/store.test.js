@@ -19,3 +19,12 @@ test('normalizeSettings falls back to defaults on junk and keeps valid values', 
   assert.equal(s.framework.refs.length, 20);
   assert.equal(window.Store.normalizeSettings(null).framework.abbr, 'TS');
 });
+
+test('old drafts with adjustments, reasons and notes sections still load; capacityOverride defaults to null', () => {
+  const d = window.Store.normalizeDraft({ subtasks: [{ id: 'a', ts: 3, override: 'why' }], spOverride: { value: 8, reason: 'r' }, capacityAdjust: { leave: 2, other: 1, meetings: 1, incidents: 0 }, assumptions: 'A', risks: 'R', dependencies: 'D' });
+  assert.equal(d.capacityOverride, null);
+  assert.deepEqual(d.capacityAdjust, { leave: 2, other: 1, meetings: 1, incidents: 0 });
+  assert.equal(d.assumptions, 'A');
+  assert.equal(window.Store.normalizeDraft({ capacityOverride: 20 }).capacityOverride, 20);
+  assert.equal(window.Store.normalizeDraft({ capacityOverride: '' }).capacityOverride, null);
+});

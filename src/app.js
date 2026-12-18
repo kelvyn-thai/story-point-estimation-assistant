@@ -76,7 +76,6 @@
       }
       return copy;
     });
-    d.assumptions = 'Illustrative demo data. Replace with the real scope assumptions.';
     return d;
   }
 
@@ -268,7 +267,6 @@
     refs.foot = h('tfoot');
     root.append(refs.metrics);
     root.append(h('div', { class: 'work' }, renderSubtaskCard(t), refs.calc));
-    root.append(renderCapacityAndNotes());
     root.append(h('div', { class: 'actions' },
       h('button', { class: 'btn', type: 'button', onclick: openFramework }, 'View sizing framework'),
       h('button', { class: 'btn', type: 'button', onclick: openExplain }, 'Explain estimation'),
@@ -430,20 +428,6 @@
     return tb;
   }
 
-  function renderCapacityAndNotes() {
-    const d = D();
-    const num = (k, label) => field(label + ' (' + ab() + ')', h('input', { type: 'number', min: '0', step: '1', id: 'adj-' + k, value: d.capacityAdjust[k] || 0, oninput: (e) => { d.capacityAdjust[k] = Math.max(0, Number(e.target.value) || 0); saveDraft(); updateDerived(); } }), 'adj-' + k);
-    const area = (k, label, ph) => field(label, h('textarea', { id: 'n-' + k, placeholder: ph, oninput: (e) => { d[k] = e.target.value; saveDraft(); } }, d[k]), 'n-' + k);
-    const cap = h('details', { class: 'card', open: true }, h('summary', { style: 'cursor:pointer;font-weight:700' }, 'Available capacity for this assignee'),
-      h('p', { class: 'muted small', style: 'margin:6px 0' }, 'Historical capacity is a reference, not a guarantee. Subtract what is already taken in this sprint.'),
-      h('div', { class: 'grid2' }, num('leave', 'Planned leave'), num('other', 'Other assigned tickets'), num('meetings', 'Meetings and operations'), num('incidents', 'Incidents and unplanned work')));
-    cap.querySelectorAll('textarea').forEach((x) => (x.value = x.textContent));
-    const notes = h('section', { class: 'card', style: 'margin-bottom:14px' }, h('h3', null, 'Assumptions, risks and dependencies'),
-      h('div', { class: 'notes-grid' }, area('assumptions', 'Assumptions and uncertainty', 'What is assumed or unknown?'), area('risks', 'Technical risks', 'What could make this bigger?'), area('dependencies', 'Dependencies', 'Teams, tickets, releases')));
-    notes.querySelectorAll('textarea').forEach((x) => { x.value = d[x.id.slice(2)]; });
-    return h('div', { style: 'display:grid;gap:14px;margin-bottom:14px' }, cap, notes);
-  }
-
   function baselineCards() {
     const cap = S.settings.capacity, n = Math.max(0, Math.min(20, Math.round(Number(cap.historicalSubtasks)) || 0));
     const wrap = h('div', { class: 'ts-cards' });
@@ -495,64 +479,43 @@
       if (activePopover) { activePopover.close(); return; }
       activePopover = openPopover({ trigger: infoBtn, title: 'Capacity baseline', body: baselinePopoverBody(), onClose: () => { activePopover = null; } });
     } }, 'i');
-    const ov = d.spOverride || { value: '', reason: '' };
+    const ov = d.spOverride || { value: '' };
     const scale = C.cleanScale(cal.scale);
-    const needsReason = C.overrideNeedsReason(r.suggested, d.spOverride);
-    const reasonMissing = needsReason && !String(ov.reason || '').trim();
-    const ovSel = h('select', { id: 'sp-override', 'aria-label': 'Override proposed Story Points', onchange: (e) => { d.spOverride = e.target.value ? { value: Number(e.target.value), reason: (d.spOverride && d.spOverride.reason) || '' } : null; saveDraft(); updateDerived(); const f = document.getElementById(e.target.value ? 'sp-reason' : 'sp-override'); if (f) f.focus(); } },
-      h('option', { value: '' }, 'Use suggestion'), ...scale.map((v) => h('option', { value: v, selected: Number(ov.value) === v }, v + ' SP')));
-    const reason = needsReason ? h('input', { type: 'text', id: 'sp-reason', class: reasonMissing ? 'invalid' : '', value: ov.reason || '', placeholder: 'Why differ from the suggestion? (required)', 'aria-label': 'Override reason', oninput: (e) => { d.spOverride.reason = e.target.value; e.target.className = e.target.value.trim() ? '' : 'invalid'; saveDraft(); const msg = refs.calc.querySelector('.ov-err'); if (msg) msg.textContent = e.target.value.trim() ? '' : 'Add a reason: the override is not applied until you do.'; refs.metrics && updateMetricsOnly(); } }) : null;
-
-    const splitBlock = splitSummary(r, d);
+    const ovSel = h('select', { id: 'sp-override', 'aria-label': 'Proposed Story Points', class: r.sp.overridden ? 'chosen' : '', onchange: (e) => { d.spOverride = e.target.value ? { value: Number(e.target.value), reason: '' } : null; saveDraft(); updateDerived(); const f = document.getElementById('sp-override'); if (f) f.focus(); } },
+      h('option', { value: '' }, 'Use suggestion' + (r.suggested == null ? '' : ' (' + r.suggested + ' SP)')), ...scale.map((v) => h('option', { value: v, selected: Number(ov.value) === v }, v + ' SP')));
+    const capInput = h('input', { type: 'number', min: '0', step: '1', id: 'cap-override', 'aria-label': 'Available capacity override (' + a + ')', placeholder: C.fmt(r.baseline), value: d.capacityOverride === null || d.capacityOverride === undefined ? '' : d.capacityOverride,
+      oninput: (e) => { d.capacityOverride = e.target.value === '' ? null : Math.max(0, Number(e.target.value) || 0); saveDraft(); updateDerived(); const f = document.getElementById('cap-override'); if (f) f.focus(); } });
 
     refs.calc.append(
       h('h2', null, 'Estimate calculation'),
       h('div', { class: 'row' }, h('span', { class: 'label-row' }, 'Reference baseline', infoBtn), h('strong', { class: 'mono' }, cal.refTS + ' ' + a + ' / ' + cal.refSP + ' SP')),
       ...(r.partial ? [h('div', { class: 'warn-pill', role: 'status' }, 'Partial estimation: ' + r.ts.assessed + ' of ' + (r.ts.assessed + r.ts.unassessed) + ' subtasks assessed')] : []),
-      h('span', { class: 'chip ' + (r.calibrationStatus === 'calibrated' ? 'live' : 'warn') }, r.calibrationStatus === 'calibrated' ? 'Calibrated against team references' : 'Assumed, not yet calibrated'),
       h('div', { class: 'formula mono', 'aria-label': 'Raw Story Point calculation' }, r.raw === null ? 'No calculation yet' : C.fmt(r.ts.total) + ' × (' + cal.refSP + ' / ' + cal.refTS + ') = ' + C.fmt(r.raw)),
-      h('div', { class: 'row' }, h('div', null, h('div', { style: 'font-weight:600' }, 'Nearest value on scale'), h('div', { class: 'muted small' }, 'Proposal for Planning Poker. Ties go to the higher value.')), h('span', { class: 'big-sp' }, r.suggested == null ? '—' : r.suggested + ' SP')),
-      h('div', { class: 'stack', style: 'margin-top:6px' }, field('Proposed SP (your choice)', ovSel, 'sp-override'), reason, h('span', { class: 'err ov-err' }, reasonMissing ? 'Add a reason: the override is not applied until you do.' : '')),
-      h('dl', { class: 'kv' },
-        h('dt', null, 'Total ' + a), h('dd', { class: 'mono' }, C.fmt(r.ts.total)),
-        h('dt', null, 'Raw calculated SP'), h('dd', { class: 'mono' }, r.raw === null ? 'n/a' : C.fmt(r.raw)),
-        h('dt', null, 'Suggested SP'), h('dd', { class: 'mono' }, r.suggested == null ? 'n/a' : r.suggested),
-        h('dt', null, 'Proposed SP (selected)'), h('dd', { class: 'mono' }, r.sp.value == null ? 'n/a' : r.sp.value + (r.sp.overridden ? ' (override)' : '')),
-        h('dt', null, 'Official Jira SP'), h('dd', { class: 'mono' }, t.officialSP != null ? t.officialSP : 'not set')),
-      h('div', { class: 'row' }, h('span', null, 'Capacity'), h('strong', { class: 'mono' }, r.util ? C.fmt(r.ts.total) + ' / ' + C.fmt(r.capacity.available) + ' = ' + r.util.percent + '%' : 'unavailable')),
-      r.util ? h('p', { class: 'muted small' }, C.fmt(r.util.ratio) + ' sprint-capacity equivalents. Not a delivery date.') : h('p', { class: 'muted small' }, 'No capacity available to compare against.'),
-      h('hr', { class: 'hr' }), splitBlock);
-  }
-
-  function updateMetricsOnly() {
-    const d = D();
-    if (!d || !refs.metrics) return;
-    const r = C.compute(S.settings, d);
-    const v = refs.metrics.children[1] && refs.metrics.children[1].querySelector('.v');
-    if (v) v.textContent = r.sp.value == null ? '—' : r.sp.value + ' SP';
-    const kvs = refs.calc.querySelectorAll('.kv dd');
-    if (kvs[3]) kvs[3].textContent = r.sp.value == null ? 'n/a' : r.sp.value + (r.sp.overridden ? ' (override)' : '');
+      h('div', { class: 'row' }, h('div', null, h('div', { style: 'font-weight:600' }, 'Suggested Story Points'), h('div', { class: 'muted small' }, 'Nearest value on scale. Ties go to the higher value.')), h('span', { class: 'big-sp' }, r.suggested == null ? '—' : r.suggested + ' SP')),
+      h('div', { class: 'stack', style: 'margin-top:6px' }, field('Proposed Story Points (your choice)', ovSel, 'sp-override')),
+      h('hr', { class: 'hr' }),
+      h('div', { class: 'row' }, h('span', null, 'Capacity utilization'), h('strong', { class: 'mono' }, r.util ? C.fmt(r.ts.total) + ' / ' + C.fmt(r.capacity.available) + ' = ' + r.util.percent + '%' : 'unavailable')),
+      field('Available capacity (' + a + ', blank = baseline)', capInput, 'cap-override'),
+      h('hr', { class: 'hr' }), splitSummary(r, d));
   }
 
   function splitSummary(r, d) {
     const a = ab();
+    if (!r.split && !r.exceeds) return h('div', null, h('button', { class: 'btn small', type: 'button', onclick: openSplitEditor }, 'Split'));
     let rows, note;
     if (r.split) {
       rows = r.split.groups;
       note = r.split.check.ok ? h('p', { class: 'status-ok small' }, '✓ Reconciles with ' + C.fmt(r.split.check.original) + ' ' + a) : h('p', { class: 'status-bad small' }, '⚠ Does not reconcile. Open the split editor.');
-    } else if (r.exceeds) {
+    } else {
       const ids = C.suggestSplit(d.subtasks, r.capacity.available);
       const groups = ids.map((x, i) => ({ id: 'tmp' + i, title: 'Work ' + (i + 1), subtaskIds: x }));
       rows = groups.length ? C.groupEstimates(d.subtasks, groups, S.settings.calibration) : [];
       note = h('p', { class: 'muted small' }, rows.length ? 'Starting point only. Review for independent delivery scope before using.' : 'No automatic grouping fits. Review the scope manually.');
-    } else {
-      rows = [];
-      note = h('p', { class: 'muted small' }, r.partial ? 'Partial estimation: assess every subtask before judging whether a split is needed.' : r.util ? 'Within available capacity: no split suggested.' : 'Set available capacity to evaluate splitting.');
     }
     return h('div', null, h('h3', null, 'Suggested split'),
       rows.length ? h('table', { class: 'split-table', 'aria-label': 'Suggested split' }, h('tbody', null, rows.map((g) => h('tr', null, h('td', null, h('strong', null, g.title)), h('td', { class: 'mono' }, C.fmt(g.ts) + ' ' + a), h('td', { class: 'mono' }, spLabel(g)))))) : null,
       note,
-      h('button', { class: 'btn small', type: 'button', style: 'margin-top:8px', onclick: openSplitEditor }, r.split ? 'Open split editor' : r.exceeds ? 'Review in split editor' : 'Create a split manually'));
+      h('button', { class: 'btn small', type: 'button', style: 'margin-top:8px', onclick: openSplitEditor }, r.split ? 'Open split editor' : 'Review in split editor'));
   }
 
   function spLabel(g) {
@@ -592,15 +555,14 @@
       sec(2, 'Original sizing framework', h('p', null, s.framework.name + ': ' + s.framework.measurement + ' (' + a + '), ' + s.framework.refs.length + ' reference tasks. ' + s.framework.refs.slice(0, 4).map((x) => x.task + ' = ' + x.values.join('/')).join('; ') + '…'), h('p', { class: 'muted small' }, 'Full list: “View sizing framework”.')),
       sec(3, 'Historical capacity baseline', baselineCards(), h('div', { class: 'formula-line' }, s.capacity.historicalSubtasks + ' subtasks × ' + s.capacity.avgTS + ' ' + a + ' = ' + C.fmt(r.baseline) + ' ' + a + ' / sprint'), h('p', { class: 'muted small', style: 'margin-top:6px' }, 'Historical reference, not a fixed delivery target.' + (s.capacity.evidence ? ' Evidence: ' + s.capacity.evidence : ''))),
       sec(4, 'Subtask assessment and reasoning', h('div', { class: 'table-wrap' }, h('table', null, h('thead', null, h('tr', null, h('th', null, 'Subtask'), h('th', null, 'Origin'), h('th', null, 'Reference'), h('th', null, a), h('th', null, 'Notes'))),
-        h('tbody', null, d.subtasks.map((st) => h('tr', null, h('td', null, st.title || '(untitled)'), h('td', null, st.source === 'jira' ? 'Jira ' + st.key : 'Proposed'), h('td', null, st.refId === C.CUSTOM_REF ? 'Custom assessment' : ((s.framework.refs.find((x) => x.id === st.refId) || {}).task || '—')), h('td', { class: 'mono' }, C.toTS(st.ts) === null ? 'Unassessed' : st.ts), h('td', null, [st.notes, st.override ? 'Override: ' + st.override : ''].filter(Boolean).join(' · ')))))))),
+        h('tbody', null, d.subtasks.map((st) => h('tr', null, h('td', null, st.title || '(untitled)'), h('td', null, st.source === 'jira' ? 'Jira ' + st.key : 'Proposed'), h('td', null, st.refId === C.CUSTOM_REF ? 'Custom assessment' : ((s.framework.refs.find((x) => x.id === st.refId) || {}).task || '—')), h('td', { class: 'mono' }, C.toTS(st.ts) === null ? 'Unassessed' : st.ts), h('td', null, st.notes || ''))))))),
       sec(5, 'Total ' + s.framework.measurement, h('p', { class: 'mono' }, d.subtasks.filter((x) => C.toTS(x.ts) !== null).map((x) => x.ts).join(' + ') + ' = ' + C.fmt(r.ts.total) + ' ' + a), r.ts.unassessed ? h('p', { class: 'muted small' }, r.ts.unassessed + ' unassessed subtask(s) are not counted.') : null),
       sec(6, 'Story Point calibration', h('p', null, cal.refTS + ' ' + a + ' ≈ ' + cal.refSP + ' SP · ' + (r.calibrationStatus === 'calibrated' ? 'calibrated against team reference stories' : 'initial assumption, not yet calibrated'))),
-      sec(7, 'Raw and normalized Story Points', h('p', { class: 'mono' }, r.raw === null ? 'n/a' : C.fmt(r.ts.total) + ' × (' + cal.refSP + ' / ' + cal.refTS + ') = ' + C.fmt(r.raw)), h('p', null, 'Nearest on scale ' + C.cleanScale(cal.scale).join(', ') + ': ', h('strong', null, r.suggested == null ? 'n/a' : r.suggested + ' SP'), r.sp.overridden ? ' · your override: ' + r.sp.value + ' SP (' + d.spOverride.reason + ')' : '')),
-      sec(8, 'Available sprint capacity', h('p', { class: 'mono' }, C.fmt(r.capacity.base) + ' − ' + C.fmt(r.capacity.minus) + ' = ' + C.fmt(r.capacity.available) + ' ' + a), h('p', null, r.util ? C.fmt(r.ts.total) + ' / ' + C.fmt(r.capacity.available) + ' = ' + r.util.percent + '% (' + C.fmt(r.util.ratio) + ' sprint-capacity equivalents, not a delivery date)' : 'Utilization unavailable: no available capacity.')),
+      sec(7, 'Raw and normalized Story Points', h('p', { class: 'mono' }, r.raw === null ? 'n/a' : C.fmt(r.ts.total) + ' × (' + cal.refSP + ' / ' + cal.refTS + ') = ' + C.fmt(r.raw)), h('p', null, 'Nearest on scale ' + C.cleanScale(cal.scale).join(', ') + ': ', h('strong', null, r.suggested == null ? 'n/a' : r.suggested + ' SP'), r.sp.overridden ? ' · your choice: ' + r.sp.value + ' SP' : '')),
+      sec(8, 'Available sprint capacity', h('p', { class: 'mono' }, r.capacity.minus > 0 ? C.fmt(r.capacity.base) + ' − ' + C.fmt(r.capacity.minus) + ' = ' + C.fmt(r.capacity.available) + ' ' + a : C.fmt(r.capacity.available) + ' ' + a), h('p', null, r.util ? C.fmt(r.ts.total) + ' / ' + C.fmt(r.capacity.available) + ' = ' + r.util.percent + '% (not a delivery date)' : 'Utilization unavailable: no available capacity.')),
       sec(9, 'Suggested Story / Work splitting', r.split ? h('div', null, r.split.groups.map((g) => h('p', null, h('strong', null, g.title), ': ' + C.fmt(g.ts) + ' ' + a + ' → ' + spLabel(g))), h('p', { class: 'muted small' }, r.split.check.ok ? 'Reconciles with the original total. Group SPs are independent re-estimates and need not add up to the parent proposal. Deployability is not asserted unless stated in the split editor.' : 'Split does not reconcile yet.')) : h('p', null, r.exceeds ? 'Capacity is exceeded: review the scope for splitting. No split is defined.' : 'No split needed or defined.')),
-      sec(10, 'Risks, uncertainty and assumptions', h('p', null, 'Assumptions: ' + (d.assumptions || '—')), h('p', null, 'Risks: ' + (d.risks || '—')), h('p', null, 'Dependencies: ' + (d.dependencies || '—'))),
-      sec(11, 'Official versus proposed Story Points', h('p', null, 'Official (Jira): ' + (t.officialSP != null ? t.officialSP : 'not set') + ' · Calculated suggestion: ' + (r.suggested ?? 'n/a') + ' · Proposed: ' + (r.sp.value ?? 'n/a') + '. Only the team-agreed value from Planning Poker is official.')),
-      sec(12, 'Team reference Stories', cal.refStories.length ? h('ul', { class: 'plain' }, cal.refStories.map((x) => h('li', null, x.key + ': ' + x.ts + ' ' + a + ' → ' + x.sp + ' SP' + (x.note ? ' · ' + x.note : '')))) : h('p', { class: 'muted' }, 'None recorded: the baseline is an assumption.')));
+      sec(10, 'Official versus proposed Story Points', h('p', null, 'Official (Jira): ' + (t.officialSP != null ? t.officialSP : 'not set') + ' · Calculated suggestion: ' + (r.suggested ?? 'n/a') + ' · Proposed: ' + (r.sp.value ?? 'n/a') + '. Only the team-agreed value from Planning Poker is official.')),
+      sec(11, 'Team reference Stories', cal.refStories.length ? h('ul', { class: 'plain' }, cal.refStories.map((x) => h('li', null, x.key + ': ' + x.ts + ' ' + a + ' → ' + x.sp + ' SP' + (x.note ? ' · ' + x.note : '')))) : h('p', { class: 'muted' }, 'None recorded: the baseline is an assumption.')));
     return wrap;
   }
 
@@ -727,8 +689,7 @@
       const est = r.split ? r.split.groups : [];
       d.groups.forEach((g, i) => {
         const e = est[i], gt = C.groupTotals(d.subtasks, g);
-        const ov = g.spOverride || { value: '', reason: '' };
-        const missing = ov.value !== '' && Number(ov.value) > 0 && !String(ov.reason || '').trim();
+        const ov = g.spOverride || { value: '' };
         body.append(h('div', { class: 'group-card' },
           h('div', { class: 'card-head' }, h('input', { type: 'text', value: g.title, 'aria-label': 'Group title', style: 'max-width:320px', oninput: (ev) => { g.title = ev.target.value; saveDraft(); updateDerived(); } }),
             h('div', null, h('span', { class: 'chip' }, C.fmt(gt.total) + ' ' + a), ' ', h('span', { class: 'chip live' }, e ? spLabel(e) : 'n/a'), ' ',
@@ -739,8 +700,7 @@
           h('div', { class: 'grid3' },
             field('Deployability', h('select', { id: 'gp-' + g.id, onchange: (ev) => { g.deployable = ev.target.value; saveDraft(); paint(); } }, optionList([{ value: 'unknown', label: 'Not assessed' }, { value: 'yes', label: 'Independently deployable' }, { value: 'no', label: 'Not independently deployable' }], g.deployable)), 'gp-' + g.id),
             field('Override group SP', h('select', { id: 'go-' + g.id, onchange: (ev) => { g.spOverride = ev.target.value ? { value: Number(ev.target.value), reason: ov.reason || '' } : null; saveDraft(); updateDerived(); paint(); } },
-              h('option', { value: '' }, 'Use suggestion'), ...C.cleanScale(S.settings.calibration.scale).map((v) => h('option', { value: v, selected: Number(ov.value) === v }, v + ' SP'))), 'go-' + g.id),
-            Number(ov.value) > 0 ? field('Override reason (required)', h('input', { type: 'text', id: 'gr-' + g.id, class: missing ? 'invalid' : '', value: ov.reason || '', oninput: (ev) => { g.spOverride.reason = ev.target.value; ev.target.className = ev.target.value.trim() ? '' : 'invalid'; saveDraft(); updateDerived(); } }), 'gr-' + g.id) : null),
+              h('option', { value: '' }, 'Use suggestion'), ...C.cleanScale(S.settings.calibration.scale).map((v) => h('option', { value: v, selected: Number(ov.value) === v }, v + ' SP'))), 'go-' + g.id)),
           g.deployable === 'no' ? h('p', { class: 'muted small' }, 'Ships only together with its dependencies. Do not plan a standalone production release.') : g.deployable === 'unknown' ? h('p', { class: 'muted small' }, 'Deployability is not asserted. Confirm dependencies before claiming a production release.') : null,
           h('div', { class: 'lbl', style: 'margin-top:6px' }, 'Subtasks'), g.subtaskIds.length ? g.subtaskIds.map((id) => byId.get(id)).filter(Boolean).map(chip) : h('p', { class: 'muted small' }, 'No subtasks in this group.')));
       });
@@ -800,8 +760,7 @@
       h('p', { class: 'muted' }, 'Initial historical delivery reference from previous FE delivery, not an individual productivity target or a verified company-wide standard.'),
       h('div', { class: 'grid3' },
         labeledInput('Historical completed subtasks per sprint', { type: 'number', min: '0', step: '1', value: cap.historicalSubtasks, oninput: (e) => { cap.historicalSubtasks = Number(e.target.value) || 0; paintDerived(); save(); } }),
-        labeledInput('Average ' + fw.abbr + ' per subtask', { type: 'number', min: '0', step: '0.5', value: cap.avgTS, oninput: (e) => { cap.avgTS = Number(e.target.value) || 0; paintDerived(); save(); } }),
-        labeledInput('Available capacity override (' + fw.abbr + ', optional)', { type: 'number', min: '0', step: '1', value: cap.override === null ? '' : cap.override, placeholder: 'Use baseline', oninput: (e) => { cap.override = e.target.value === '' ? null : Number(e.target.value); save(); } })),
+        labeledInput('Average ' + fw.abbr + ' per subtask', { type: 'number', min: '0', step: '0.5', value: cap.avgTS, oninput: (e) => { cap.avgTS = Number(e.target.value) || 0; paintDerived(); save(); } })),
       h('p', null, 'Derived historical baseline: ', derived),
       field('Baseline evidence / explanation', h('textarea', { id: 'cap-ev', placeholder: 'Where does this baseline come from?', oninput: (e) => { cap.evidence = e.target.value; save(); } }), 'cap-ev'));
     capCard.querySelector('#cap-ev').value = cap.evidence;
