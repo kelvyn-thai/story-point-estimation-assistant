@@ -34,7 +34,7 @@
     const seen = new Set();
     d.subtasks = Array.isArray(saved.subtasks) ? saved.subtasks.filter((s) => s && s.id && !seen.has(String(s.id)) && seen.add(String(s.id))).map((s) => ({
       id: String(s.id), source: s.source === 'jira' ? 'jira' : 'local', key: text(s.key, ''), title: text(s.title, ''), assignee: text(s.assignee, ''),
-      refId: text(s.refId, ''), ts: Core.toTS(s.ts), otherMode: !!s.otherMode, notes: text(s.notes, ''), override: text(s.override, ''),
+      refId: text(s.refId, ''), ts: Core.toTS(s.ts), notes: text(s.notes, ''), override: text(s.override, ''),
     })) : [];
     d.groups = Array.isArray(saved.groups) ? saved.groups.filter((g) => g && g.id).map((g) => ({
       id: String(g.id), title: text(g.title, ''), subtaskIds: Array.isArray(g.subtaskIds) ? g.subtaskIds.map(String) : [],
