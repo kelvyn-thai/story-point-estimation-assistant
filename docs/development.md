@@ -18,7 +18,8 @@ Serves `http://127.0.0.1:4173` (set `PORT` to change it). Without a Jira connect
 | `/?stub=none` | No `mcp` capability |
 | `/?stub=nodb` | No `db` capability (falls back to `localStorage`) |
 | `/?stub=ok&desktop=available` | Adds the `desktop` capability with install available (shows the button; a click is counted in `window.__installRequests`) |
-| `/?stub=ok&desktop=installed` | `desktop` reports already installed (no button). Default is no `desktop` capability. |
+| `/?stub=ok&desktop=installed` | `desktop` reports already installed (shows the muted line "Running as installed app", no button) |
+| `/?stub=ok&desktop=fail` | Install is available but `request()` rejects (shows the failure line, button stays usable). Default is no `desktop` capability. |
 
 The stub keeps data in memory only; a reload clears it. Jira is only queried when a default project key is set in Settings or you press refresh.
 
