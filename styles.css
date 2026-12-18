@@ -78,13 +78,6 @@ input.invalid, select.invalid, textarea.invalid { border-color: var(--danger); b
 .info-btn:hover, .info-btn[aria-expanded="true"] { background: var(--accent); color: #fff; }
 
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px; min-width: 0; }
-.ticket-card { margin-bottom: 14px; }
-.ticket-head { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.ticket-head h2 { overflow-wrap: anywhere; }
-.meta { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 6px; color: var(--muted); }
-details.more { margin-top: 10px; }
-details.more > summary { cursor: pointer; font-weight: 600; color: var(--accent-ink); padding: 4px 0; }
-.prose { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow: auto; background: #f9fafd; border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin-top: 6px; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 ul.plain { margin: 6px 0 0; padding-left: 18px; }
 

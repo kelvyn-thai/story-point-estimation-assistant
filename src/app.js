@@ -275,7 +275,6 @@
       return root;
     }
 
-    root.append(renderTicketCard(t));
     refs.metrics = h('section', { class: 'metrics', 'aria-label': 'Summary' });
     refs.calc = h('aside', { class: 'card calc', 'aria-label': 'Estimate calculation' });
     refs.foot = h('tfoot');
@@ -340,27 +339,6 @@
         h('button', { class: 'btn', type: 'button', onclick: openImport }, 'Import ticket')));
   }
 
-  function renderTicketCard(t) {
-    const link = t.url && t.url.startsWith('https://') ? h('a', { href: t.url, target: '_blank', rel: 'noopener noreferrer' }, t.key) : h('strong', null, t.key);
-    const spText = t.officialSP != null ? t.officialSP + ' SP' : t.spFieldFound === false ? 'Story Points field not found on this issue' : 'Not set';
-    const subs = t.subtasks || [];
-    return h('section', { class: 'card ticket-card' },
-      h('div', { class: 'ticket-head' },
-        h('div', null, h('h2', null, link, ' · ', t.title),
-          h('div', { class: 'meta' }, h('span', null, 'Type: ', t.type || 'n/a'), h('span', null, 'Assignee: ', t.assignee || 'Unassigned'), h('span', null, 'Status: ', t.status || 'n/a'),
-            h('span', null, 'Official Jira SP: ', h('strong', null, spText)), t.sprint ? h('span', null, 'Sprint: ', t.sprint.name) : null)),
-        chipSource(t.source)),
-      h('details', { class: 'more' }, h('summary', null, 'Description, acceptance criteria, subtasks and links'),
-        h('div', { class: 'two' },
-          h('div', null, h('div', { class: 'lbl' }, 'Description'), h('div', { class: 'prose' }, t.description || 'No description.')),
-          h('div', null, h('div', { class: 'lbl' }, 'Acceptance criteria'), h('div', { class: 'prose' }, t.acceptance || 'None found in Jira. Add scope assumptions below instead of inventing requirements.'))),
-        h('div', { class: 'two', style: 'margin-top:10px' },
-          h('div', null, h('div', { class: 'lbl' }, 'Existing Jira subtasks (' + subs.length + ')'),
-            subs.length ? h('ul', { class: 'plain' }, subs.map((s) => h('li', null, s.key + ' · ' + s.title))) : h('p', { class: 'muted small' }, t.subtasksError || (S.subtasksLoading ? 'Loading…' : 'No existing subtasks.'))),
-          h('div', null, h('div', { class: 'lbl' }, 'Linked issues and dependencies'),
-            (t.links && t.links.length) ? h('ul', { class: 'plain' }, t.links.map((l) => h('li', null, l.relation + ' ' + l.key + (l.title ? ' · ' + l.title : '')))) : h('p', { class: 'muted small' }, 'None returned.')))));
-  }
-
   function renderSubtaskCard(t) {
     const d = S.drafts[t.key];
     const table = h('table', { class: 'subtasks' },
@@ -381,7 +359,8 @@
           h('button', { class: 'btn small', type: 'button', disabled: !importable, title: importable ? '' : 'No new Jira subtasks to import', onclick: () => { const n = mergeSubtasks(t, t.subtasks || []); saveDraft(); toast(n + ' Jira subtask(s) imported as unassessed'); renderMain(); } }, 'Import Jira subtasks' + (importable ? ' (' + importable + ')' : '')),
           h('button', { class: 'btn small', type: 'button', onclick: () => { const st = { id: uid(), source: 'local', key: '', title: '', assignee: t.assignee || '', refId: '', ts: null, notes: '', override: '' }; d.subtasks.push(st); saveDraft(); renderRows(); updateDerived(); const inp = table.querySelector('tbody:last-of-type input[data-f=title]'); if (inp) inp.focus(); } }, '+ Add subtask'))),
       h('div', { class: 'table-wrap' }, table), list,
-      h('p', { class: 'muted small', style: 'margin-top:8px' }, 'Unassessed subtasks are not counted as zero. Nothing here is written back to Jira.'));
+      h('p', { class: 'muted small', style: 'margin-top:8px' }, 'Unassessed subtasks are not counted as zero. Nothing here is written back to Jira.'),
+      t.subtasksError ? h('p', { class: 'err small' }, 'Jira subtasks could not be loaded: ' + t.subtasksError) : S.subtasksLoading ? h('p', { class: 'muted small' }, 'Loading Jira subtasks…') : null);
   }
 
   const openNotes = new Set();
