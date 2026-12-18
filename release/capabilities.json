@@ -1,0 +1,12 @@
+{
+  "db": {},
+  "mcp": {
+    "servers": [
+      {
+        "server": "Atlassian MCP",
+        "tools": ["getAccessibleAtlassianResources", "searchJiraIssuesUsingJql", "getJiraIssue"]
+      }
+    ]
+  },
+  "user": {}
+}
