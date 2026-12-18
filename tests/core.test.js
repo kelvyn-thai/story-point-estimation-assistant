@@ -39,17 +39,22 @@ test('framework: renaming terminology leaves numeric values untouched', () => {
   assert.equal(C.compute(b, { subtasks: sample() }).suggested, 5);
 });
 
-test('custom assessment counts and needs no reference values', () => {
+test('custom assessment keeps any positive TS and counts it', () => {
   const fw = C.defaultFramework();
-  const s = { refId: C.CUSTOM_REF, ts: 5 };
-  assert.equal(C.needsOverrideReason(fw, s), false);
-  assert.equal(C.totalTS([s]).total, 5);
+  assert.equal(C.reconcileTS(fw, C.CUSTOM_REF, 5), 5);
+  assert.equal(C.reconcileTS(fw, C.CUSTOM_REF, 'x'), null);
+  assert.equal(C.totalTS([{ refId: C.CUSTOM_REF, ts: 5 }]).total, 5);
 });
 
-test('TS outside the reference allowed values requires a justification', () => {
+test('reference change: one allowed value is auto-selected, several keep only a compatible TS', () => {
   const fw = C.defaultFramework();
-  assert.equal(C.needsOverrideReason(fw, { refId: 'ref-1', ts: 3 }), true);
-  assert.equal(C.needsOverrideReason(fw, { refId: 'ref-1', ts: 1 }), false);
+  assert.equal(C.reconcileTS(fw, 'ref-1', null), 1);
+  assert.equal(C.reconcileTS(fw, 'ref-1', 3), 1);
+  assert.equal(C.reconcileTS(fw, 'ref-14', 5), 5);
+  assert.equal(C.reconcileTS(fw, 'ref-14', 2), null);
+  assert.equal(C.reconcileTS(fw, 'ref-14', null), null);
+  assert.equal(C.reconcileTS(fw, '', 3), null);
+  assert.equal(C.reconcileTS(fw, 'nope', 3), null);
   assert.deepEqual(C.allowedValues(fw, 'ref-20'), [5, 8, 13]);
   assert.deepEqual(C.allowedValues(fw, 'nope'), []);
 });
@@ -280,4 +285,22 @@ test('capacity: an explicit override of 0 means zero capacity, blank means use b
 test('split: moving to an unknown group changes nothing', () => {
   const g = groups15_13();
   assert.deepEqual(C.moveSubtask(g, 's0', 'missing'), g);
+});
+
+test('override reason is needed only when the chosen SP differs from the suggestion', () => {
+  assert.equal(C.overrideNeedsReason(5, { value: 5, reason: '' }), false);
+  assert.equal(C.overrideNeedsReason(5, { value: 8, reason: '' }), true);
+  assert.equal(C.overrideNeedsReason(5, null), false);
+  assert.deepEqual(C.effectiveSP(5, { value: 5, reason: '' }), { value: 5, overridden: false });
+});
+
+test('partial estimation flags unassessed subtasks and the text never claims a capacity fit', () => {
+  const s = C.defaultSettings();
+  const draft = { subtasks: [{ id: 'a', refId: C.CUSTOM_REF, ts: 3 }, { id: 'b', refId: '', ts: null }] };
+  const r = C.compute(s, draft);
+  assert.equal(r.partial, true);
+  assert.equal(C.compute(s, { subtasks: [draft.subtasks[0]] }).partial, false);
+  assert.match(C.calcLines(s, draft, r).join('\n'), /Partial estimation/);
+  assert.doesNotMatch(C.explainMarkdown(s, draft, null), /Fits available capacity/);
+  assert.match(C.explainMarkdown(s, draft, null), /Partial estimation/);
 });

@@ -88,6 +88,7 @@
       if (saved && saved.draft) d = Store.normalizeDraft(saved.draft);
     } catch (e) { d = null; }
     if (!d) d = t.source === 'demo' ? seedDemoDraft(t) : newDraft();
+    d.subtasks.forEach((st) => { st.ts = C.reconcileTS(S.settings.framework, st.refId, st.ts); });
     S.drafts[t.key] = d;
   }
 
@@ -102,7 +103,7 @@
         existing.assignee = s.assignee;
         continue;
       }
-      d.subtasks.push(Object.assign({ otherMode: false }, s));
+      d.subtasks.push(Object.assign({}, s));
       added++;
     }
     return added;
@@ -350,13 +351,15 @@
 
   function renderSubtaskCard(t) {
     const d = S.drafts[t.key];
-    const table = h('table', null,
+    const table = h('table', { class: 'subtasks' },
       h('thead', null, h('tr', null, h('th', { class: 'col-title' }, 'Subtask'), h('th', { class: 'col-assignee' }, 'Assignee'), h('th', { class: 'col-ref' }, 'Reference task'), h('th', { class: 'col-ts' }, 'Technical Size (' + ab() + ')'), h('th', { class: 'col-act' }, 'Actions'))),
       refs.foot);
+    const list = h('datalist', { id: 'assignee-options' });
     const renderRows = () => {
       table.querySelectorAll('tbody').forEach((x) => x.remove());
       if (!d.subtasks.length) refs.foot.before(h('tbody', null, h('tr', null, h('td', { colspan: '5', class: 'empty' }, 'No subtasks yet. Import the existing Jira subtasks or add a proposed one.'))));
       d.subtasks.forEach((st) => refs.foot.before(rowEl(st, d, renderRows)));
+      list.replaceChildren(...['Unassigned', ...assigneeOptions(t, d)].map((v) => h('option', { value: v })));
     };
     renderRows();
     const importable = (t.subtasks || []).filter((s) => !d.subtasks.some((x) => x.key === s.key)).length;
@@ -364,9 +367,16 @@
       h('div', { class: 'card-head' }, h('h2', null, 'Subtask assessment'),
         h('div', { class: 'row-actions', style: 'margin:0' },
           h('button', { class: 'btn small', type: 'button', disabled: !importable, title: importable ? '' : 'No new Jira subtasks to import', onclick: () => { const n = mergeSubtasks(t, t.subtasks || []); saveDraft(); toast(n + ' Jira subtask(s) imported as unassessed'); renderMain(); } }, 'Import Jira subtasks' + (importable ? ' (' + importable + ')' : '')),
-          h('button', { class: 'btn small', type: 'button', onclick: () => { const st = { id: uid(), source: 'local', key: '', title: '', assignee: t.assignee || '', refId: '', ts: null, otherMode: false, notes: '', override: '' }; d.subtasks.push(st); saveDraft(); renderRows(); updateDerived(); const inp = table.querySelector('tbody:last-of-type input'); if (inp) inp.focus(); } }, '+ Add subtask'))),
-      h('div', { class: 'table-wrap' }, table),
+          h('button', { class: 'btn small', type: 'button', onclick: () => { const st = { id: uid(), source: 'local', key: '', title: '', assignee: t.assignee || '', refId: '', ts: null, notes: '', override: '' }; d.subtasks.push(st); saveDraft(); renderRows(); updateDerived(); const inp = table.querySelector('tbody:last-of-type input[data-f=title]'); if (inp) inp.focus(); } }, '+ Add subtask'))),
+      h('div', { class: 'table-wrap' }, table), list,
       h('p', { class: 'muted small', style: 'margin-top:8px' }, 'Unassessed subtasks are not counted as zero. Nothing here is written back to Jira.'));
+  }
+
+  const openNotes = new Set();
+
+  function assigneeOptions(t, d) {
+    const all = [t.assignee, ...S.tickets.map((x) => x.assignee), ...(t.subtasks || []).map((x) => x.assignee), ...d.subtasks.map((x) => x.assignee)];
+    return [...new Set(all.filter(Boolean))].sort((x, y) => x.localeCompare(y));
   }
 
   function rowEl(st, d, rerenderAll) {
@@ -378,43 +388,45 @@
     const rebuild = (focusSel) => { const n = rowEl(st, d, rerenderAll); tb.replaceWith(n); if (focusSel) { const f = n.querySelector(focusSel); if (f) f.focus(); } };
     const changed = () => { saveDraft(); updateDerived(); };
 
-    const title = ro ? h('div', { class: 'ro' }, st.title) : h('input', { type: 'text', value: st.title, placeholder: 'Subtask title', 'aria-label': 'Subtask title', oninput: (e) => { st.title = e.target.value; changed(); } });
-    const origin = h('div', { class: 'rowtag' }, ro ? h('span', { class: 'chip imported' }, 'Jira ' + st.key) : h('span', { class: 'chip draft' }, 'Proposed (local)'),
-      C.toTS(st.ts) === null ? h('span', { class: 'chip warn' }, 'Unassessed') : null);
-    const assignee = ro ? h('div', { class: 'ro' }, st.assignee || '—') : h('input', { type: 'text', value: st.assignee, 'aria-label': 'Subtask assignee', oninput: (e) => { st.assignee = e.target.value; changed(); } });
+    const origin = ro ? h('span', { class: 'chip imported', title: 'Imported from Jira (read-only)' }, st.key) : h('span', { class: 'chip draft', title: 'Proposed here, not in Jira' }, 'Local');
+    const title = ro ? h('div', { class: 'ro' }, st.title) : h('input', { type: 'text', value: st.title, placeholder: 'Subtask title', 'aria-label': 'Subtask title', 'data-f': 'title', oninput: (e) => { st.title = e.target.value; changed(); } });
 
-    const refSel = h('select', { 'aria-label': 'Reference task', 'data-f': 'ref', onchange: (e) => { st.refId = e.target.value; st.ts = null; st.otherMode = false; changed(); rebuild('[data-f=ref]'); } },
+    const options = assigneeOptions(ticket(), d);
+    const assignee = ro ? h('div', { class: 'ro' }, st.assignee || 'Unassigned') : h('input', { type: 'text', list: 'assignee-options', value: st.assignee || 'Unassigned', 'aria-label': 'Subtask assignee', placeholder: 'Search assignee',
+      onfocus: (e) => e.target.select(),
+      onchange: (e) => {
+        const v = e.target.value.trim();
+        const hit = v === '' || /^unassigned$/i.test(v) ? '' : options.find((o) => o.toLowerCase() === v.toLowerCase());
+        if (hit === undefined) { toast('Pick an assignee from the list, or Unassigned.', 'warn'); e.target.value = st.assignee || 'Unassigned'; return; }
+        st.assignee = hit; e.target.value = hit || 'Unassigned'; changed();
+      } });
+
+    const refSel = h('select', { 'aria-label': 'Reference task', 'data-f': 'ref', onchange: (e) => { st.refId = e.target.value; st.ts = C.reconcileTS(fw, st.refId, st.ts); changed(); rebuild('[data-f=ref]'); } },
       h('option', { value: '' }, 'Choose reference…'),
       ...fw.refs.map((r) => h('option', { value: r.id, selected: r.id === st.refId }, r.task + ' (' + r.values.join('/') + ')')),
       h('option', { value: C.CUSTOM_REF, selected: st.refId === C.CUSTOM_REF }, 'Custom assessment'));
 
     const allowed = C.allowedValues(fw, st.refId);
-    let tsCell;
     const ts = C.toTS(st.ts);
-    if (!st.refId) tsCell = h('span', { class: 'muted small' }, 'Pick a reference or Custom first');
-    else if (st.refId === C.CUSTOM_REF || st.otherMode || (ts !== null && allowed.length && !allowed.includes(ts))) {
-      const numInput = h('input', { type: 'number', min: '1', step: '1', value: ts === null ? '' : ts, 'aria-label': 'Technical Size', 'data-f': 'ts', placeholder: 'e.g. 5', list: 'ts-scale',
-        oninput: (e) => { st.ts = C.toTS(e.target.value); const wasOver = C.needsOverrideReason(fw, st); changed(); const tag = tr.querySelector('.chip.warn'); if (tag) tag.remove(); if (C.toTS(st.ts) === null) tr.querySelector('.rowtag').append(h('span', { class: 'chip warn' }, 'Unassessed')); if (wasOver !== C.needsOverrideReason(fw, st)) rebuild('[data-f=ts]'); } });
-      tsCell = h('div', null, numInput, st.refId !== C.CUSTOM_REF ? h('button', { class: 'btn small', type: 'button', style: 'margin-top:4px', onclick: () => { st.otherMode = false; st.ts = null; changed(); rebuild('[data-f=ts]'); } }, 'Use allowed values') : null);
-    } else {
-      const sel = h('select', { 'aria-label': 'Technical Size', 'data-f': 'ts', onchange: (e) => { if (e.target.value === '__other') { st.otherMode = true; st.ts = null; } else st.ts = C.toTS(e.target.value); changed(); rebuild('[data-f=ts]'); } },
-        h('option', { value: '' }, 'Unassessed'), ...allowed.map((v) => h('option', { value: v, selected: ts === v }, v + ' ' + ab())), h('option', { value: '__other' }, 'Other value…'));
-      tsCell = sel;
-    }
+    let tsCell;
+    if (!st.refId) tsCell = h('span', { class: 'muted small' }, 'Pick a reference');
+    else if (st.refId === C.CUSTOM_REF) tsCell = h('input', { type: 'number', min: '1', step: '1', value: ts === null ? '' : ts, 'aria-label': 'Technical Size', 'data-f': 'ts', placeholder: 'e.g. 5', oninput: (e) => { st.ts = C.toTS(e.target.value); changed(); } });
+    else if (allowed.length === 1) tsCell = h('span', { class: 'ts-fixed mono', 'data-f': 'ts', title: 'Fixed by the reference task' }, allowed[0] + ' ' + ab());
+    else tsCell = h('select', { 'aria-label': 'Technical Size', 'data-f': 'ts', onchange: (e) => { st.ts = C.toTS(e.target.value); changed(); } },
+      h('option', { value: '' }, 'Unassessed'), ...allowed.map((v) => h('option', { value: v, selected: ts === v }, v + ' ' + ab())));
 
-    const need = C.needsOverrideReason(fw, st);
-    const overrideBox = need ? h('div', { class: 'need-reason', style: 'margin-top:6px' },
-      h('input', { type: 'text', value: st.override, class: st.override.trim() ? '' : 'invalid', placeholder: 'Justify value outside ' + allowed.join('/'), 'aria-label': 'Override justification', oninput: (e) => { st.override = e.target.value; e.target.className = e.target.value.trim() ? '' : 'invalid'; changed(); } }),
-      h('span', { class: 'err' }, st.override.trim() ? '' : 'Justification required')) : null;
+    const notesRow = h('tr', { class: 'notes-row', hidden: !openNotes.has(st.id) }, h('td', { colspan: '5' },
+      h('textarea', { 'aria-label': 'Assessment notes: reasoning, assumptions, risks', placeholder: 'Reasoning, assumptions, risks, dependencies', oninput: (e) => { st.notes = e.target.value; dot.hidden = !st.notes.trim(); saveDraft(); } }, st.notes)));
+    notesRow.querySelector('textarea').value = st.notes;
+    const dot = h('span', { class: 'dot', title: 'Has notes', hidden: !st.notes.trim() });
+    const notesBtn = h('button', { class: 'btn small notes-btn', type: 'button', 'aria-label': 'Notes for ' + (st.title || 'subtask'), 'aria-expanded': String(openNotes.has(st.id)),
+      title: 'Notes: reasoning, assumptions, risks', onclick: () => { const open = !openNotes.has(st.id); open ? openNotes.add(st.id) : openNotes.delete(st.id); notesRow.hidden = !open; notesBtn.setAttribute('aria-expanded', String(open)); if (open) notesRow.querySelector('textarea').focus(); } }, '📝', dot);
 
-    const notes = h('textarea', { 'aria-label': 'Assessment notes', placeholder: 'Reasoning, assumptions, risks, dependencies', oninput: (e) => { st.notes = e.target.value; saveDraft(); } }, st.notes);
-    notes.value = st.notes;
+    const del = ro ? null
+      : h('button', { class: 'btn small danger', type: 'button', title: 'Remove subtask', 'aria-label': 'Remove subtask ' + (st.title || ''), onclick: () => { d.subtasks = d.subtasks.filter((x) => x.id !== st.id); d.groups = d.groups.map((g) => Object.assign({}, g, { subtaskIds: g.subtaskIds.filter((i) => i !== st.id) })); openNotes.delete(st.id); saveDraft(); rerenderAll(); updateDerived(); } }, '✕');
 
-    const del = ro ? h('span', { class: 'muted small', title: 'Jira subtasks cannot be removed here; nothing is written to Jira.' }, 'Jira')
-      : h('button', { class: 'btn small danger', type: 'button', 'aria-label': 'Remove subtask ' + (st.title || ''), onclick: () => { d.subtasks = d.subtasks.filter((x) => x.id !== st.id); d.groups = d.groups.map((g) => Object.assign({}, g, { subtaskIds: g.subtaskIds.filter((i) => i !== st.id) })); saveDraft(); rerenderAll(); updateDerived(); } }, 'Remove');
-
-    tr.append(h('td', null, title, origin), h('td', null, assignee), h('td', null, refSel), h('td', null, tsCell, overrideBox), h('td', null, del));
-    tb.append(tr, h('tr', { class: 'notes-row' }, h('td', { colspan: '5' }, notes)));
+    tr.append(h('td', null, h('div', { class: 'title-cell' }, origin, title)), h('td', null, assignee), h('td', null, refSel), h('td', null, tsCell), h('td', null, h('div', { class: 'act-cell' }, notesBtn, del)));
+    tb.append(tr, notesRow);
     return tb;
   }
 
@@ -463,10 +475,11 @@
       h('div', { class: 'card metric' }, h('div', { class: 'k' }, 'Total Technical Size'), h('div', { class: 'v mono' }, C.fmt(r.ts.total) + ' ' + a),
         h('div', { class: 'sub' }, r.ts.assessed + ' assessed' + (r.ts.unassessed ? ' · ' + r.ts.unassessed + ' unassessed (not counted)' : ''))),
       h('div', { class: 'card metric' }, h('div', { class: 'k' }, 'Proposed Story Points'), h('div', { class: 'v mono' }, r.sp.value == null ? '—' : r.sp.value + ' SP'),
+        r.partial ? h('div', { class: 'warn-pill' }, 'Partial estimation') : null,
         h('div', { class: 'sub' }, 'Proposal for Planning Poker, not the agreed estimate' + (r.sp.overridden ? ' · your override' : ''))),
       h('div', { class: 'card metric ' + (r.exceeds ? 'exceeds' : '') }, h('div', { class: 'k' }, 'Capacity utilization'),
         h('div', { class: 'v mono' }, r.util ? r.util.percent + '%' : 'n/a'),
-        r.util ? (r.exceeds ? h('div', { class: 'warn-pill' }, '⚠ Exceeds sprint capacity') : h('div', { class: 'sub' }, 'Within available capacity'))
+        r.util ? (r.exceeds ? h('div', { class: 'warn-pill' }, '⚠ Exceeds sprint capacity' + (r.partial ? ' (partial)' : '')) : r.partial ? h('div', { class: 'warn-pill' }, 'Partial estimation: fit not confirmed') : h('div', { class: 'sub' }, 'Within available capacity'))
           : h('div', { class: 'sub' }, 'Available capacity is zero or not set'),
         h('div', { class: 'sub' }, 'vs ' + C.fmt(r.capacity.available) + ' ' + a + ' available')));
     renderCalc(r, t, d);
@@ -484,16 +497,18 @@
     } }, 'i');
     const ov = d.spOverride || { value: '', reason: '' };
     const scale = C.cleanScale(cal.scale);
-    const reasonMissing = ov.value !== '' && Number(ov.value) > 0 && !String(ov.reason || '').trim();
+    const needsReason = C.overrideNeedsReason(r.suggested, d.spOverride);
+    const reasonMissing = needsReason && !String(ov.reason || '').trim();
     const ovSel = h('select', { id: 'sp-override', 'aria-label': 'Override proposed Story Points', onchange: (e) => { d.spOverride = e.target.value ? { value: Number(e.target.value), reason: (d.spOverride && d.spOverride.reason) || '' } : null; saveDraft(); updateDerived(); const f = document.getElementById(e.target.value ? 'sp-reason' : 'sp-override'); if (f) f.focus(); } },
       h('option', { value: '' }, 'Use suggestion'), ...scale.map((v) => h('option', { value: v, selected: Number(ov.value) === v }, v + ' SP')));
-    const reason = Number(ov.value) > 0 ? h('input', { type: 'text', id: 'sp-reason', class: reasonMissing ? 'invalid' : '', value: ov.reason || '', placeholder: 'Reason for override (required)', 'aria-label': 'Override reason', oninput: (e) => { d.spOverride.reason = e.target.value; e.target.className = e.target.value.trim() ? '' : 'invalid'; saveDraft(); const msg = refs.calc.querySelector('.ov-err'); if (msg) msg.textContent = e.target.value.trim() ? '' : 'Add a reason: the override is not applied until you do.'; refs.metrics && updateMetricsOnly(); } }) : null;
+    const reason = needsReason ? h('input', { type: 'text', id: 'sp-reason', class: reasonMissing ? 'invalid' : '', value: ov.reason || '', placeholder: 'Why differ from the suggestion? (required)', 'aria-label': 'Override reason', oninput: (e) => { d.spOverride.reason = e.target.value; e.target.className = e.target.value.trim() ? '' : 'invalid'; saveDraft(); const msg = refs.calc.querySelector('.ov-err'); if (msg) msg.textContent = e.target.value.trim() ? '' : 'Add a reason: the override is not applied until you do.'; refs.metrics && updateMetricsOnly(); } }) : null;
 
     const splitBlock = splitSummary(r, d);
 
     refs.calc.append(
       h('h2', null, 'Estimate calculation'),
       h('div', { class: 'row' }, h('span', { class: 'label-row' }, 'Reference baseline', infoBtn), h('strong', { class: 'mono' }, cal.refTS + ' ' + a + ' / ' + cal.refSP + ' SP')),
+      ...(r.partial ? [h('div', { class: 'warn-pill', role: 'status' }, 'Partial estimation: ' + r.ts.assessed + ' of ' + (r.ts.assessed + r.ts.unassessed) + ' subtasks assessed')] : []),
       h('span', { class: 'chip ' + (r.calibrationStatus === 'calibrated' ? 'live' : 'warn') }, r.calibrationStatus === 'calibrated' ? 'Calibrated against team references' : 'Assumed, not yet calibrated'),
       h('div', { class: 'formula mono', 'aria-label': 'Raw Story Point calculation' }, r.raw === null ? 'No calculation yet' : C.fmt(r.ts.total) + ' × (' + cal.refSP + ' / ' + cal.refTS + ') = ' + C.fmt(r.raw)),
       h('div', { class: 'row' }, h('div', null, h('div', { style: 'font-weight:600' }, 'Nearest value on scale'), h('div', { class: 'muted small' }, 'Proposal for Planning Poker. Ties go to the higher value.')), h('span', { class: 'big-sp' }, r.suggested == null ? '—' : r.suggested + ' SP')),
@@ -532,7 +547,7 @@
       note = h('p', { class: 'muted small' }, rows.length ? 'Starting point only. Review for independent delivery scope before using.' : 'No automatic grouping fits. Review the scope manually.');
     } else {
       rows = [];
-      note = h('p', { class: 'muted small' }, r.util ? 'Within available capacity: no split suggested.' : 'Set available capacity to evaluate splitting.');
+      note = h('p', { class: 'muted small' }, r.partial ? 'Partial estimation: assess every subtask before judging whether a split is needed.' : r.util ? 'Within available capacity: no split suggested.' : 'Set available capacity to evaluate splitting.');
     }
     return h('div', null, h('h3', null, 'Suggested split'),
       rows.length ? h('table', { class: 'split-table', 'aria-label': 'Suggested split' }, h('tbody', null, rows.map((g) => h('tr', null, h('td', null, h('strong', null, g.title)), h('td', { class: 'mono' }, C.fmt(g.ts) + ' ' + a), h('td', { class: 'mono' }, spLabel(g)))))) : null,
