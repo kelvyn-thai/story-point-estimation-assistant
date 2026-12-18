@@ -5,6 +5,7 @@
 
   const S = {
     tab: 'estimation',
+    navCollapsed: false,
     settings: C.defaultSettings(),
     drafts: {},
     tickets: [],
@@ -209,13 +210,26 @@
   function renderShell() {
     const app = document.getElementById('app');
     clear(app);
-    const tab = (id, label) => h('button', { role: 'tab', type: 'button', id: 'tab-' + id, 'aria-selected': S.tab === id ? 'true' : 'false', 'aria-controls': 'panel', onclick: () => { if (S.tab !== id) { S.tab = id; history.replaceState(null, '', '#' + id); renderShell(); } } }, label);
-    app.append(h('div', { class: 'shell' },
-      h('aside', { class: 'sidebar' },
-        h('div', { class: 'brand' }, 'Estimation Assistant', h('small', null, 'Prepare before Planning Poker')),
+    const tab = (id, label) => h('button', { role: 'tab', type: 'button', id: 'tab-' + id, title: label, 'aria-label': label, 'aria-selected': S.tab === id ? 'true' : 'false', 'aria-controls': 'panel', onclick: () => { if (S.tab !== id) { S.tab = id; history.replaceState(null, '', '#' + id); renderShell(); } } }, h('span', { class: 'nav-ico', 'aria-hidden': 'true' }, label[0]), h('span', { class: 'nav-label' }, label));
+    const toggle = h('button', { class: 'nav-toggle', type: 'button', id: 'nav-toggle', 'aria-controls': 'side-nav', 'aria-expanded': String(!S.navCollapsed), 'aria-label': 'Collapse navigation', title: 'Collapse navigation',
+      onclick: () => { S.navCollapsed = !S.navCollapsed; paintNav(); store.save('ui', () => ({ v: 1, navCollapsed: S.navCollapsed })); } }, '«');
+    app.append(h('div', { class: 'shell' + (S.navCollapsed ? ' collapsed' : '') },
+      h('aside', { class: 'sidebar', id: 'side-nav' },
+        h('div', { class: 'side-top' }, h('div', { class: 'brand' }, 'Estimation Assistant', h('small', null, 'Prepare before Planning Poker')), toggle),
         h('nav', { class: 'nav', role: 'tablist', 'aria-label': 'Main', 'aria-orientation': 'vertical' }, tab('estimation', 'Estimation'), tab('settings', 'Settings'))),
       h('main', { class: 'main', id: 'panel', role: 'tabpanel', 'aria-labelledby': 'tab-' + S.tab })));
+    paintNav();
     renderMain();
+  }
+
+  function paintNav() {
+    const shell = document.querySelector('.shell'), t = document.getElementById('nav-toggle');
+    if (!shell || !t) return;
+    shell.classList.toggle('collapsed', S.navCollapsed);
+    t.setAttribute('aria-expanded', String(!S.navCollapsed));
+    t.setAttribute('aria-label', S.navCollapsed ? 'Expand navigation' : 'Collapse navigation');
+    t.title = t.getAttribute('aria-label');
+    t.textContent = S.navCollapsed ? '»' : '«';
   }
 
   function renderMain() {
@@ -828,6 +842,9 @@
         const saved = await store.read('settings');
         if (saved && saved.settings) S.settings = Store.normalizeSettings(saved.settings);
       } catch (e) { toast('Saved settings could not be loaded. Using defaults.', 'warn'); }
+    }
+    if (kind !== 'none') {
+      try { const ui = await store.read('ui'); S.navCollapsed = !!(ui && ui.navCollapsed === true); paintNav(); } catch (e) { S.navCollapsed = false; }
     }
     S.settingsLoaded = true;
     loadDemo();
