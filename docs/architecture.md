@@ -13,7 +13,7 @@ A plain-JavaScript page with no dependencies and no build step. `index.html` loa
 | `src/ui.js` | DOM helpers (elements, modals, popovers, toast, the Coin icon) |
 | `src/app.js` | The two-tab UI, collapsible left rail, ticket loading, modals |
 | `src/demo.js` | Synthetic demo tickets (`DEMO-` keys, generic names) |
-| `release/capabilities.json` | Capability declaration: `db`, `user`, `mcp` |
+| `release/capabilities.json` | Capability declaration: `db`, `user`, `desktop`, `mcp` |
 | `demo/stub.js`, `scripts/serve.mjs` | Local server with a fake runtime, for browser checks |
 | `scripts/check-capabilities.mjs` | Capability gate |
 | `tests/` | `node --test` suites for `core`, `jira` and `store` |
@@ -47,7 +47,7 @@ Behaviour worth knowing:
 
 ## Capability declaration and gate
 
-`release/capabilities.json` declares what the page may use: `db`, `user`, and `mcp` for server `Atlassian MCP` with the three tools above. `scripts/check-capabilities.mjs` scans the code and compares it with the declaration. See [development.md](development.md#capability-gate) for exit codes. It is a heuristic scan and does not prove every use was found.
+`release/capabilities.json` declares what the page may use: `db`, `user`, `desktop` and `mcp` for server `Atlassian MCP` with the three tools above. `scripts/check-capabilities.mjs` scans the code and compares it with the declaration. See [development.md](development.md#capability-gate) for exit codes. `desktop` is used only by `offerInstall` in `src/app.js` to show the optional install button; nothing else from it is called. It is a heuristic scan and does not prove every use was found.
 
 ```mermaid
 flowchart LR

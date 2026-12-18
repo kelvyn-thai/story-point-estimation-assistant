@@ -54,7 +54,7 @@ Prerequisites: a Claude account that can create Artifacts. A Jira connector is o
 The repository is not an installable package. The only path verified so far (**observed on one setup**; it may differ for other accounts or workspaces):
 
 1. Create a **private** Artifact from the runtime files: `index.html`, `styles.css` and `src/*.js`. Leave out `tests/`, `demo/`, `scripts/` and `docs/`.
-2. Declare the capabilities in [`release/capabilities.json`](release/capabilities.json): `db`, `user`, and `mcp` for server `Atlassian MCP` with the three read tools.
+2. Declare the capabilities in [`release/capabilities.json`](release/capabilities.json): `db`, `user`, `desktop` (only for the optional "Install as an app" button) and `mcp` for server `Atlassian MCP` with the three read tools.
 3. Open the Artifact and click **Allow** on the permission prompt. Only you can do this.
 4. Connect your Jira connector (the name `Atlassian MCP` worked in one real run). In **Settings**, set a default Jira project key, then press **Refresh Jira data** on the Estimation tab.
 5. No Jira? The page opens with synthetic demo data, and **Import ticket** accepts pasted Jira JSON or manual entry.
@@ -67,7 +67,7 @@ Open a Claude Code session that can publish Artifacts and paste this prompt. **N
 Create a private Claude Artifact from https://github.com/kelvyn-thai/story-point-estimation-assistant (main branch).
 
 1. Publish only index.html, styles.css and src/*.js. Leave out tests/, demo/, scripts/, docs/ and release/.
-2. Declare exactly the capabilities in release/capabilities.json: db, user, and mcp for server "Atlassian MCP" with the tools getAccessibleAtlassianResources, searchJiraIssuesUsingJql and getJiraIssue. Add nothing else.
+2. Declare exactly the capabilities in release/capabilities.json: db, user, desktop and mcp for server "Atlassian MCP" with the tools getAccessibleAtlassianResources, searchJiraIssuesUsingJql and getJiraIssue. Add nothing else. For a NEW Artifact, publish the page first and declare the capabilities afterwards.
 3. Keep it private. Return the link.
 4. If publishing or declaring capabilities is not available in this session, say so plainly and stop.
 
@@ -113,6 +113,7 @@ No dependencies, no build. Details: [docs/development.md](docs/development.md) a
 |---|---|---|
 | Verified | No Jira credentials or tokens are stored or entered in the app. Settings hold a site, project, sprint, assignee and issue types. | `src/store.js`, `src/jira.js`, Settings in `src/app.js` |
 | Verified | Jira calls are read-only: exactly `getAccessibleAtlassianResources`, `searchJiraIssuesUsingJql` and `getJiraIssue`. | `src/jira.js`, `release/capabilities.json`, capability gate, `tests/jira.test.js` |
+| Verified | `desktop` is declared only so the page can offer "Install as an app". The code uses no desktop file, process, shortcut or notification APIs. | `src/app.js` (`offerInstall`), search of `src/` |
 | Verified | The code contains no `fetch`, XHR or beacon calls; the only outbound path is the declared connector. | search of `src/` |
 | Verified | Saved data (settings, drafts, notes, imported subtask keys, titles and assignee names) goes to Artifact storage, else this browser's `localStorage`, else nowhere. | `src/store.js` |
 | Verified | A tool result flagged `isError` produces a fixed message that never echoes the result text. | `src/jira.js`, `tests/jira.test.js` |
