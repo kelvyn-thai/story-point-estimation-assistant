@@ -177,3 +177,145 @@ test('real-shaped subtask search result parses key, title, assignee, SP and pare
   assert.deepEqual(locals.map((l) => l.id), ['jira-DEMO-5', 'jira-DEMO-6']);
   assert.ok(locals.every((l) => l.ts === null));
 });
+
+// Observed from the live Atlassian MCP (view: evidence): issues is an object, not an array. Values synthetic.
+const nodesShape = (nodes, pageInfo) => ({ issues: { nodes, webUrl: 'https://demo.example.com/issues', pageInfo: pageInfo || { hasNextPage: false, endCursor: null } }, searchRefreshInputs: { jql: 'x', maxResults: 100, view: 'evidence' } });
+
+test('live shape: issues.nodes with pageInfo parses, with and without data wrapper', () => {
+  const body = nodesShape([issue(), issue({ key: 'DEMO-2' })]);
+  for (const payload of [JSON.stringify(body), JSON.stringify({ data: body }), body]) {
+    const r = J.parseSearch({ payload }, 'demo.example.com');
+    assert.deepEqual(r.issues.map((i) => i.key), ['DEMO-1', 'DEMO-2']);
+    assert.equal(r.next, null);
+  }
+});
+
+test('live shape: empty nodes is an empty list (parent with no subtasks)', () => {
+  assert.equal(J.parseSearch({ payload: JSON.stringify(nodesShape([])) }).issues.length, 0);
+});
+
+test('live shape: hasNextPage uses endCursor; missing cursor fails closed', () => {
+  assert.equal(J.parseSearch({ payload: JSON.stringify(nodesShape([issue()], { hasNextPage: true, endCursor: 'c1' })) }).next, 'c1');
+  assert.throws(() => J.parseSearch({ payload: JSON.stringify(nodesShape([issue()], { hasNextPage: true, endCursor: null })) }), { code: 'unexpected_shape' });
+});
+
+test('live shape: issues that is neither array nor {nodes[]} is rejected', () => {
+  for (const issues of [{}, { nodes: 'x' }, 'x', 5, null]) assert.throws(() => J.parseSearch({ payload: JSON.stringify({ issues }) }), { code: 'unexpected_shape' });
+});
+
+test('live shape: node without key/fields is rejected, not skipped', () => {
+  assert.throws(() => J.parseSearch({ payload: JSON.stringify(nodesShape([{ id: '1' }])) }), { code: 'unexpected_shape' });
+});
+
+// Observed from live getJiraIssue (view: evidence): one node wrapped in issues.nodes, no pageInfo. Values synthetic.
+const liveIssue = () => issue({ fields: { summary: 'Live shape', issuetype: { name: 'Work', subtask: false }, status: { name: 'TODO' }, assignee: null, subtasks: [], issuelinks: [], customFields: { Team: { id: 'customfield_1', value: { name: 'T' } }, Rank: { id: 'customfield_2', value: '0|x' }, Sprint: { id: 'customfield_3', value: [{ id: 3319, name: 'S139', state: 'future', boardId: 222 }] } } } });
+
+test('parseSingle: live getJiraIssue wrapper, bare issue, and data wrapper', () => {
+  for (const body of [{ issues: { nodes: [liveIssue()] } }, liveIssue(), { data: liveIssue() }]) {
+    const t = J.parseSingle({ payload: JSON.stringify(body) }, 'demo.example.com');
+    assert.equal(t.key, 'DEMO-1');
+    assert.equal(t.sprint.name, 'S139');
+    assert.equal(t.sprint.state, 'future');
+    assert.equal(t.spFieldFound, false);
+    assert.equal(t.officialSP, null);
+  }
+});
+
+test('parseSingle: zero or several nodes and junk fail closed', () => {
+  for (const body of [{ issues: { nodes: [] } }, { issues: { nodes: [liveIssue(), liveIssue()] } }, { issues: {} }, { x: 1 }]) assert.throws(() => J.parseSingle({ payload: JSON.stringify(body) }), { code: 'unexpected_shape' });
+});
+
+test('client.loadIssue handles the live getJiraIssue shape', async () => {
+  const mcp = fakeMcp({ getJiraIssue: { payload: JSON.stringify({ issues: { nodes: [liveIssue()] } }) } });
+  assert.equal((await J.createClient(mcp, () => 'demo.example.com').loadIssue('DEMO-1')).key, 'DEMO-1');
+});
+
+test('customFields: Story Points {id,value}, Sprint array with boardId, parent {id,key,fields} all parse', () => {
+  const sub = { id: '9', key: 'DEMO-7', fields: { summary: 'Sub', issuetype: { name: 'Sub-task', subtask: true }, parent: { id: '1', key: 'DEMO-1', fields: { summary: 'P' } }, customFields: { 'Story Points': { id: 'customfield_11991', value: 1 }, Sprint: { id: 'customfield_10003', value: [{ id: 3287, name: 'S138', state: 'future', boardId: 222 }] } } } };
+  const t = J.parseSearch({ payload: JSON.stringify(nodesShape([sub])) }).issues[0];
+  assert.equal(t.officialSP, 1);
+  assert.equal(t.spFieldFound, true);
+  assert.equal(t.parentKey, 'DEMO-1');
+  assert.equal(t.sprint.name, 'S138');
+});
+
+test('parseImport accepts the live issues.nodes shape', () => {
+  assert.equal(J.parseImport(JSON.stringify(nodesShape([issue(), issue({ key: 'DEMO-3' })]))).length, 2);
+  assert.throws(() => J.parseImport(JSON.stringify({ issues: { nodes: 'x' } })), { code: 'unexpected_shape' });
+});
+
+const keysOf = (r) => J.parseSearch(r, 'demo.example.com').issues.map((i) => i.key);
+const body = { issues: [issue()] };
+
+test('tolerant parsing: structuredContent, text content, {result:{data}}, bare body, nested data', () => {
+  for (const r of [
+    { structuredContent: body },
+    { structuredContent: { data: body } },
+    { content: [{ type: 'text', text: JSON.stringify(body) }] },
+    { content: [{ type: 'image' }, { type: 'text', text: JSON.stringify({ data: body }) }] },
+    { result: { data: body } },
+    { result: JSON.stringify(body) },
+    { data: { data: body } },
+    body,
+  ]) assert.deepEqual(keysOf(r), ['DEMO-1']);
+});
+
+test('skeleton lists key names and types only and never leaks values', () => {
+  const secret = 'TOP-SECRET-VALUE';
+  const r = { weird: { name: secret, count: 3, list: [{ summary: secret }] }, content: [{ type: 'text', text: JSON.stringify({ note: secret }) }] };
+  assert.throws(() => J.parseSearch(r), (e) => {
+    assert.equal(e.code, 'unexpected_shape');
+    assert.match(e.message, /Shape: /);
+    assert.match(e.message, /weird/);
+    assert.match(e.message, /number/);
+    assert.match(e.message, /note/);
+    assert.doesNotMatch(e.message, new RegExp(secret));
+    return true;
+  });
+});
+
+test('parseResources accepts a bare array, resources, id or cloudId', () => {
+  assert.deepEqual(J.parseResources({ payload: JSON.stringify([{ id: 'abc', url: 'https://x.example.com' }]) }), [{ cloudId: 'abc', url: 'https://x.example.com' }]);
+  assert.deepEqual(J.parseResources({ structuredContent: { resources: [{ cloudId: 'c1', url: '' }] } }), [{ cloudId: 'c1', url: '' }]);
+  assert.throws(() => J.parseResources({ x: 1 }), /Shape: /);
+});
+
+const withTools = (mcp, servers, fail) => Object.assign(mcp, { async listTools() { if (fail) throw new Error('nope'); return { servers }; } });
+const jiraServer = (name, kind) => ({ server: name, kind: kind || 'mcp', tools: [{ name: 'searchJiraIssuesUsingJql' }, { name: 'getJiraIssue' }] });
+const okSearch = { payload: JSON.stringify({ issues: [issue()] }) };
+const errResult = { isError: true, content: [{ type: 'text', text: 'SECRET-TICKET-TEXT DEMO-1' }] };
+
+test('isError results throw a fixed tool_error without leaking the result text', async () => {
+  for (const [tool, run] of [
+    ['searchJiraIssuesUsingJql', (c) => c.loadIssues({}, 'x')],
+    ['getAccessibleAtlassianResources', (c) => c.loadIssue('DEMO-1')],
+    ['getJiraIssue', (c) => c.loadIssue('DEMO-1')],
+  ]) {
+    const responses = { getAccessibleAtlassianResources: { payload: JSON.stringify([{ id: 'c1', url: 'https://x.example.com' }]) }, searchJiraIssuesUsingJql: okSearch, getJiraIssue: okSearch };
+    responses[tool] = errResult;
+    const client = J.createClient(fakeMcp(responses), tool === 'getAccessibleAtlassianResources' ? () => '' : () => 'c1');
+    await assert.rejects(run(client), (e) => {
+      assert.equal(e.code, 'tool_error');
+      assert.match(e.message, new RegExp(tool));
+      assert.doesNotMatch(e.message, /SECRET|DEMO-1/);
+      assert.equal(J.classify(e).code, 'tool_error');
+      return true;
+    });
+  }
+  assert.equal((await J.createClient(fakeMcp({ searchJiraIssuesUsingJql: okSearch }), () => 'c1').loadIssues({}, '')).length, 1);
+});
+
+test('server discovery: skips artifact servers, falls back when listTools is missing or throws', async () => {
+  const ok = { searchJiraIssuesUsingJql: okSearch };
+  assert.equal((await J.createClient(withTools(fakeMcp(ok), [jiraServer('Atlassian MCP')]), () => 'c1').loadIssues({}, '')).length, 1);
+  assert.equal((await J.createClient(fakeMcp(ok), () => 'c1').loadIssues({}, '')).length, 1);
+  assert.equal((await J.createClient(withTools(fakeMcp(ok), [], true), () => 'c1').loadIssues({}, '')).length, 1);
+});
+
+test('server discovery: nothing exposing the tool is not_connected, a renamed server is reported, no call is made', async () => {
+  for (const [servers, code] of [[[], 'not_connected'], [[jiraServer('Atlassian MCP', 'artifact')], 'not_connected'], [[jiraServer('Other Jira')], 'server_renamed']]) {
+    const mcp = withTools(fakeMcp({ searchJiraIssuesUsingJql: okSearch }), servers);
+    await assert.rejects(J.createClient(mcp, () => 'c1').loadIssues({}, ''), { code });
+    assert.equal(mcp.calls.length, 0);
+  }
+});

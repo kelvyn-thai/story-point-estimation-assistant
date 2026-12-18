@@ -30,13 +30,18 @@
     return {
       name: 'Frontend Technical Sizing Framework',
       measurement: 'Technical Size',
-      abbr: 'TS',
+      abbr: 'Coin',
       refs: REF_ROWS.map((r, i) => ({ id: 'ref-' + (i + 1), task: r[0], complexity: r[1], work: r[2], values: r[3].slice() })),
     };
   }
 
+  function unitLabel(abbr, n) {
+    return /^[A-Za-z]{4,}$/.test(abbr) && n !== 1 ? abbr + 's' : abbr;
+  }
+
   function defaultSettings() {
     return {
+      unitMigrated: true,
       framework: defaultFramework(),
       capacity: { historicalSubtasks: 5, avgTS: 3, override: null, evidence: '' },
       calibration: {
@@ -71,11 +76,13 @@
     return r ? r.values.slice() : [];
   }
 
-  function needsOverrideReason(framework, subtask) {
-    const t = toTS(subtask.ts);
-    if (t === null || !subtask.refId || subtask.refId === CUSTOM_REF) return false;
-    const allowed = allowedValues(framework, subtask.refId);
-    return allowed.length > 0 && !allowed.includes(t);
+  function reconcileTS(framework, refId, ts) {
+    const t = toTS(ts);
+    if (!refId) return null;
+    if (refId === CUSTOM_REF) return t;
+    const allowed = allowedValues(framework, refId);
+    if (allowed.length === 1) return allowed[0];
+    return allowed.includes(t) ? t : null;
   }
 
   function parseTSValues(text) {
@@ -97,8 +104,10 @@
 
   const ADJUST_KEYS = ['leave', 'other', 'meetings', 'incidents'];
 
-  function availableCapacity(cap, adjust) {
-    const ov = cap.override === null || cap.override === undefined || cap.override === '' ? NaN : Number(cap.override);
+  function availableCapacity(cap, adjust, draftOverride) {
+    const own = draftOverride === null || draftOverride === undefined || draftOverride === '' ? NaN : Number(draftOverride);
+    const saved = cap.override === null || cap.override === undefined || cap.override === '' ? NaN : Number(cap.override);
+    const ov = Number.isFinite(own) && own >= 0 ? own : saved;
     const base = Number.isFinite(ov) && ov >= 0 ? ov : baselineCapacity(cap);
     let minus = 0;
     for (const k of ADJUST_KEYS) {
@@ -145,8 +154,7 @@
 
   function effectiveSP(suggested, override) {
     const v = Number(override && override.value);
-    const reason = String((override && override.reason) || '').trim();
-    if (override && Number.isFinite(v) && v > 0 && reason) return { value: v, overridden: true };
+    if (override && Number.isFinite(v) && v > 0 && v !== suggested) return { value: v, overridden: true };
     return { value: suggested, overridden: false };
   }
 
@@ -231,7 +239,7 @@
   function compute(settings, draft) {
     const subtasks = draft.subtasks || [];
     const t = totalTS(subtasks);
-    const cap = availableCapacity(settings.capacity, draft.capacityAdjust);
+    const cap = availableCapacity(settings.capacity, draft.capacityAdjust, draft.capacityOverride);
     const cal = settings.calibration;
     const raw = rawSP(t.total, cal.refTS, cal.refSP);
     const suggested = nearestScale(raw, cal.scale);
@@ -243,6 +251,7 @@
       baseline: baselineCapacity(settings.capacity),
       calibrationStatus: calibrationStatus(cal),
       exceeds: !!(util && util.exceeds),
+      partial: t.unassessed > 0,
       split: groups.length ? { check: checkSplit(subtasks, groups), groups: groupEstimates(subtasks, groups, cal) } : null,
     };
   }
@@ -256,14 +265,15 @@
   function calcLines(settings, draft, r) {
     const cal = settings.calibration, ab = settings.framework.abbr;
     const lines = [];
-    lines.push(`Total Technical Size = ${fmt(r.ts.total)} ${ab} (${r.ts.assessed} assessed, ${r.ts.unassessed} unassessed and not counted)`);
-    lines.push(`Historical capacity: ${settings.capacity.historicalSubtasks} subtasks × ${settings.capacity.avgTS} ${ab} = ${fmt(r.baseline)} ${ab}/sprint (historical reference, not a delivery target)`);
-    lines.push(`Available capacity: ${fmt(r.capacity.available)} ${ab} (base ${fmt(r.capacity.base)} minus adjustments ${fmt(r.capacity.minus)})`);
-    lines.push(`Story Point calibration: ${cal.refTS} ${ab} ≈ ${cal.refSP} SP (${r.calibrationStatus})`);
+    if (r.partial) lines.push(`Partial estimation: ${r.ts.unassessed} of ${r.ts.assessed + r.ts.unassessed} subtask(s) not assessed yet, so the totals below are not final`);
+    lines.push(`Total Technical Size = ${fmt(r.ts.total)} ${unitLabel(ab, r.ts.total)} (${r.ts.assessed} assessed, ${r.ts.unassessed} unassessed and not counted)`);
+    lines.push(`Historical capacity: ${settings.capacity.historicalSubtasks} subtasks × ${settings.capacity.avgTS} ${unitLabel(ab, settings.capacity.avgTS)} = ${fmt(r.baseline)} ${unitLabel(ab, r.baseline)}/sprint (historical reference, not a delivery target)`);
+    lines.push(r.capacity.minus > 0 ? `Available capacity: ${fmt(r.capacity.available)} ${unitLabel(ab, r.capacity.available)} (base ${fmt(r.capacity.base)} minus adjustments ${fmt(r.capacity.minus)})` : `Available capacity: ${fmt(r.capacity.available)} ${unitLabel(ab, r.capacity.available)}`);
+    lines.push(`Story Point calibration: ${cal.refTS} ${unitLabel(ab, cal.refTS)} ≈ ${cal.refSP} SP (${r.calibrationStatus})`);
     lines.push(r.raw === null ? 'Raw SP: n/a' : `Raw SP: ${fmt(r.ts.total)} × (${cal.refSP} / ${cal.refTS}) = ${fmt(r.raw)}`);
     lines.push(`Suggested SP (nearest on scale ${cleanScale(cal.scale).join(', ')}): ${r.suggested ?? 'n/a'}`);
-    if (r.sp.overridden) lines.push(`User-selected proposed SP: ${r.sp.value} — reason: ${draft.spOverride.reason}`);
-    lines.push(r.util ? `Capacity utilization: ${fmt(r.ts.total)} / ${fmt(r.capacity.available)} = ${r.util.percent}% (${fmt(r.util.ratio)} sprint-capacity equivalents, not a delivery date)` : 'Capacity utilization: unavailable (no available capacity)');
+    if (r.sp.overridden) lines.push(`User-selected proposed SP: ${r.sp.value} (suggestion was ${r.suggested})`);
+    lines.push(r.util ? `Capacity utilization: ${fmt(r.ts.total)} / ${fmt(r.capacity.available)} = ${r.util.percent}% (not a delivery date)${r.partial && !r.exceeds ? '; capacity fit not confirmed until all subtasks are assessed' : ''}` : 'Capacity utilization: unavailable (no available capacity)');
     return lines;
   }
 
@@ -271,11 +281,11 @@
     const r = compute(settings, draft), ab = settings.framework.abbr;
     const lines = [
       ticketLine(ticket),
-      `Technical assessment: ${fmt(r.ts.total)} ${ab}${r.ts.unassessed ? ` (+${r.ts.unassessed} unassessed subtask(s) not counted)` : ''}`,
+      `${r.partial ? 'Partial estimation. ' : ''}Technical assessment: ${fmt(r.ts.total)} ${unitLabel(ab, r.ts.total)}${r.ts.unassessed ? ` (+${r.ts.unassessed} unassessed subtask(s) not counted)` : ''}`,
       r.raw === null ? 'Raw SP: n/a' : `Calculation: ${fmt(r.ts.total)} × (${settings.calibration.refSP} / ${settings.calibration.refTS}) = ${fmt(r.raw)}`,
       r.sp.value === null ? 'Proposal for Planning Poker: none yet (no assessed subtasks)' : `Proposal for Planning Poker: ${r.sp.value} SP${r.sp.overridden ? ' (user override)' : ''} — a proposal, not the team-agreed estimate`,
       ticket && ticket.officialSP != null ? `Official Jira SP: ${ticket.officialSP}` : 'Official Jira SP: not set or not available',
-      r.util ? `Capacity: ${r.util.percent}% of ${fmt(r.capacity.available)} ${ab}${r.exceeds ? ' — exceeds capacity, consider splitting' : ''}` : 'Capacity: unavailable',
+      r.util ? `Capacity: ${r.util.percent}% of ${fmt(r.capacity.available)} ${unitLabel(ab, r.capacity.available)}${r.exceeds ? ' — exceeds capacity, consider splitting' : ''}` : 'Capacity: unavailable',
       `Baseline is ${r.calibrationStatus === 'calibrated' ? 'calibrated against team reference stories' : 'an initial assumption, not yet calibrated'}`,
     ];
     return lines.join('\n');
@@ -284,7 +294,7 @@
   function frameworkMarkdown(fw) {
     const rows = fw.refs.map((r) => `| ${r.task} | ${r.complexity} | ${r.work} | ${r.values.join(' or ')} |`);
     return [`# ${fw.name}`, '', `Measurement: ${fw.measurement} (${fw.abbr}). Internal sizing metric; Story Points stay the team-agreed estimate.`, '',
-      `| Task | Complexity | Amount of work | ${fw.abbr} |`, '|---|---|---|---|', ...rows].join('\n');
+      `| Task | Complexity | Amount of work | ${unitLabel(fw.abbr, 2)} |`, '|---|---|---|---|', ...rows].join('\n');
   }
 
   function reportMarkdown(settings, draft, ticket, opts) {
@@ -302,28 +312,26 @@
     } else o.push('- No ticket selected');
     o.push('', '## 2. Sizing framework', `${settings.framework.name}: ${settings.framework.measurement} (${ab}), ${settings.framework.refs.length} reference tasks (see framework export).`, '');
     o.push('## 3. Historical capacity baseline');
-    o.push(`1 developer · 1 sprint: ${settings.capacity.historicalSubtasks} subtasks × ${settings.capacity.avgTS} ${ab} = ${fmt(r.baseline)} ${ab}. Historical capacity reference, not a fixed delivery target.`);
+    o.push(`1 developer · 1 sprint: ${settings.capacity.historicalSubtasks} subtasks × ${settings.capacity.avgTS} ${unitLabel(ab, settings.capacity.avgTS)} = ${fmt(r.baseline)} ${unitLabel(ab, r.baseline)}. Historical capacity reference, not a fixed delivery target.`);
     if (settings.capacity.evidence) o.push(`Evidence: ${settings.capacity.evidence}`);
-    o.push('', '## 4. Subtask assessment', `| Subtask | Origin | Reference | ${ab} | Notes |`, '|---|---|---|---|---|');
+    o.push('', '## 4. Subtask assessment', `| Subtask | Origin | Reference | ${unitLabel(ab, 2)} | Notes |`, '|---|---|---|---|---|');
     for (const s of draft.subtasks || []) {
       const ref = s.refId === CUSTOM_REF ? 'Custom assessment' : ((settings.framework.refs.find((x) => x.id === s.refId) || {}).task || '—');
       const tsv = toTS(s.ts);
-      const notes = [s.notes, s.override ? `Override: ${s.override}` : ''].filter(Boolean).join(' · ');
+      const notes = s.notes || '';
       o.push(`| ${s.title || '(untitled)'} | ${s.source === 'jira' ? 'Jira ' + (s.key || '') : 'Proposed (local)'} | ${ref} | ${tsv === null ? 'UNASSESSED' : tsv} | ${notes.replace(/\|/g, '/')} |`);
     }
     o.push('', '## 5–8. Calculation', ...calcLines(settings, draft, r).map((l) => '- ' + l), '');
     o.push('## 9. Suggested split');
     if (r.split) {
-      for (const g of r.split.groups) o.push(`- ${g.title}: ${fmt(g.ts)} ${ab} → ${g.sp.value ?? 'n/a'} SP${g.sp.overridden ? ' (override)' : g.band && g.band.low !== g.band.high ? ` (review ${g.band.low}–${g.band.high})` : ''}`);
-      o.push(r.split.check.ok ? `- Reconciles with original ${fmt(r.split.check.original)} ${ab}. Group SPs are independent re-estimates and may not sum to the parent SP.` : '- WARNING: split does not reconcile (see split editor).');
+      for (const g of r.split.groups) o.push(`- ${g.title}: ${fmt(g.ts)} ${unitLabel(ab, g.ts)} → ${g.sp.value ?? 'n/a'} SP${g.sp.overridden ? ' (override)' : g.band && g.band.low !== g.band.high ? ` (review ${g.band.low}–${g.band.high})` : ''}`);
+      o.push(r.split.check.ok ? `- Reconciles with original ${fmt(r.split.check.original)} ${unitLabel(ab, r.split.check.original)}. Group SPs are independent re-estimates and may not sum to the parent SP.` : '- WARNING: split does not reconcile (see split editor).');
       o.push('- Deployability of each group is not asserted; confirm dependencies before claiming a production release.');
     } else o.push(r.exceeds ? '- Capacity exceeded: review the scope for splitting (no split defined).' : '- No split needed or defined.');
-    o.push('', '## 10. Risks, uncertainty and assumptions');
-    o.push(`- Assumptions: ${draft.assumptions || '—'}`, `- Risks: ${draft.risks || '—'}`, `- Dependencies: ${draft.dependencies || '—'}`);
-    o.push('', '## 11. Official vs proposed', `- Official (Jira): ${ticket && ticket.officialSP != null ? ticket.officialSP : 'n/a'}`, `- Calculated suggestion: ${r.suggested ?? 'n/a'}`, `- Proposed (user-selected): ${r.sp.value ?? 'n/a'}`);
-    o.push('', '## 12. Team reference stories');
+    o.push('', '## 10. Official vs proposed', `- Official (Jira): ${ticket && ticket.officialSP != null ? ticket.officialSP : 'n/a'}`, `- Calculated suggestion: ${r.suggested ?? 'n/a'}`, `- Proposed (user-selected): ${r.sp.value ?? 'n/a'}`);
+    o.push('', '## 11. Team reference stories');
     const rs = settings.calibration.refStories;
-    if (rs.length) rs.forEach((x) => o.push(`- ${x.key}: ${x.ts} ${ab} → ${x.sp} SP agreed${x.note ? ' — ' + x.note : ''}`));
+    if (rs.length) rs.forEach((x) => o.push(`- ${x.key}: ${x.ts} ${unitLabel(ab, x.ts)} → ${x.sp} SP agreed${x.note ? ' — ' + x.note : ''}`));
     else o.push('- None recorded; the baseline is an assumption.');
     if (!full) return o.slice(0, 1).concat(planningPoker(settings, draft, ticket)).join('\n');
     return o.join('\n');
@@ -333,8 +341,9 @@
     const r = compute(settings, draft), ab = settings.framework.abbr;
     const o = [`# ${ticketLine(ticket)}`, '', '## Technical assessment', ...calcLines(settings, draft, r).map((l) => '- ' + l), ''];
     o.push('## Recommendation');
-    if (r.split && r.split.check.ok) o.push(`- Review the defined split: ${r.split.groups.map((g) => `${g.title} ${fmt(g.ts)} ${ab}`).join(' + ')}.`);
+    if (r.split && r.split.check.ok) o.push(`- Review the defined split: ${r.split.groups.map((g) => `${g.title} ${fmt(g.ts)} ${unitLabel(ab, g.ts)}`).join(' + ')}.`);
     else if (r.exceeds) o.push('- Total exceeds available capacity: review the scope for splitting into independently verifiable deliverables. Do not force a split.');
+    else if (r.partial) o.push('- Partial estimation: capacity fit cannot be confirmed until every subtask is assessed.');
     else o.push('- Fits available capacity. Confirm the proposal in Planning Poker.');
     o.push('', 'The proposed Story Points are a proposal for Planning Poker, not the team-agreed estimate.');
     if (ticket && ticket.source === 'demo') o.push('', 'This is illustrative data unless verified through Jira.');
@@ -342,8 +351,8 @@
   }
 
   const api = {
-    CUSTOM_REF, ADJUST_KEYS, REF_ROWS,
-    defaultFramework, defaultSettings, toTS, totalTS, allowedValues, needsOverrideReason, parseTSValues,
+    CUSTOM_REF, ADJUST_KEYS, unitLabel, REF_ROWS,
+    defaultFramework, defaultSettings, toTS, totalTS, allowedValues, reconcileTS, parseTSValues,
     baselineCapacity, availableCapacity, utilization, rawSP, cleanScale, nearestScale, spBand, effectiveSP,
     calibrationStatus, groupTotals, suggestSplit, moveSubtask, checkSplit, groupEstimates, compute,
     planningPoker, frameworkMarkdown, reportMarkdown, explainMarkdown, calcLines, fmt,
