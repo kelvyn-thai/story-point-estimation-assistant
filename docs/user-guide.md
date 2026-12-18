@@ -50,6 +50,10 @@ Shows the reference baseline (default 15 Coins = 3 SP), the raw calculation, the
 
 The `«` button collapses the rail to icons. The choice is saved per user when storage is available.
 
+## Install as an app
+
+Inside the Claude desktop app, when installing the page is available, a small **Install as an app** button appears at the bottom of the expanded left rail. It is hidden everywhere else (other browsers, the collapsed rail) and the app works the same without it. Only checked against a local fake runtime, not verified for every setup.
+
 ## Without Jira (demo mode)
 
 ![Import ticket dialog](images/import-ticket.png)
