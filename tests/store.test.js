@@ -17,7 +17,7 @@ test('normalizeSettings falls back to defaults on junk and keeps valid values', 
   assert.equal(s.capacity.override, 0);
   assert.deepEqual(s.calibration.scale, [1, 2, 3, 5, 8, 13, 21]);
   assert.equal(s.framework.refs.length, 20);
-  assert.equal(window.Store.normalizeSettings(null).framework.abbr, 'TS');
+  assert.equal(window.Store.normalizeSettings(null).framework.abbr, 'Coin');
 });
 
 test('old drafts with adjustments, reasons and notes sections still load; capacityOverride defaults to null', () => {
@@ -27,4 +27,15 @@ test('old drafts with adjustments, reasons and notes sections still load; capaci
   assert.equal(d.assumptions, 'A');
   assert.equal(window.Store.normalizeDraft({ capacityOverride: 20 }).capacityOverride, 20);
   assert.equal(window.Store.normalizeDraft({ capacityOverride: '' }).capacityOverride, null);
+});
+
+test('settings migration: exact saved TS becomes Coin once, later edits stick, custom units stay', () => {
+  const fw = (abbr) => ({ name: 'N', measurement: 'Technical Size', abbr, refs: [{ id: 'r1', task: 't', values: [1] }] });
+  const old = window.Store.normalizeSettings({ framework: fw('TS') });
+  assert.equal(old.framework.abbr, 'Coin');
+  assert.equal(old.unitMigrated, true);
+  assert.equal(window.Store.normalizeSettings(Object.assign({}, old, { framework: fw('TS') })).framework.abbr, 'TS');
+  assert.equal(window.Store.normalizeSettings({ framework: fw('EU') }).framework.abbr, 'EU');
+  assert.equal(window.Store.normalizeSettings({ framework: fw('ts') }).framework.abbr, 'ts');
+  assert.equal(window.Store.normalizeSettings({ capacity: { avgTS: 4 } }).framework.abbr, 'Coin');
 });

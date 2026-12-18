@@ -1,6 +1,6 @@
 # Estimation Assistant (Claude Artifact)
 
-Prepares Story/Work estimates before Planning Poker. Technical Size (TS) is an internal sizing metric from the Frontend Technical Sizing Framework; Story Points stay the team-agreed estimate.
+Prepares Story/Work estimates before Planning Poker. Technical Size, counted in Coins (the unit label is editable in Settings), is an internal sizing metric from the Frontend Technical Sizing Framework; Story Points stay the team-agreed estimate.
 
 ## Files
 
@@ -16,11 +16,11 @@ Prepares Story/Work estimates before Planning Poker. Technical Size (TS) is an i
 
 ## Rules
 
-- Total TS = sum of assessed subtasks. Blank, zero, negative or non-numeric values are unassessed, never zero effort.
-- Raw SP = Total TS × (Reference SP / Reference TS), not rounded before normalization.
+- Total Coins = sum of assessed subtasks. Blank, zero, negative or non-numeric values are unassessed, never zero effort.
+- Raw SP = Total Coins × (Reference SP / Reference Coins), not rounded before normalization.
 - Normalization picks the nearest configured scale value. **Tie rule: a tie goes to the higher value.** Below the smallest or above the largest value clamps to the end value.
-- Capacity utilization = Total TS / available TS. Zero or negative availability shows "n/a", never Infinity.
-- Available TS = (override, else historical subtasks × average TS) − leave, other tickets, meetings, incidents; never below 0.
+- Capacity utilization = Total Coins / available Coins. Zero or negative availability shows "n/a", never Infinity.
+- Available Coins = (override, else historical subtasks × average Coins) − leave, other tickets, meetings, incidents; never below 0.
 - A proposed-SP override counts only with a reason. Group SPs in a split are independent re-estimates and are not added to the parent.
 - Calibration shows "calibrated" only when marked so and at least one reference story exists.
 
