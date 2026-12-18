@@ -1,18 +1,43 @@
 (function (root) {
   'use strict';
 
-  function unwrap(result) {
-    let v = result && result.payload;
-    if (v === undefined || v === null) {
-      const block = result && Array.isArray(result.content) ? result.content.find((c) => c && typeof c.text === 'string') : null;
-      v = block ? block.text : null;
-    }
-    if (typeof v === 'string') {
-      try { v = JSON.parse(v); } catch (e) { throw new JiraError('unexpected_shape', 'Jira returned text that is not JSON.'); }
-    }
-    if (v && typeof v === 'object' && v.data && typeof v.data === 'object') v = v.data;
-    if (!v || typeof v !== 'object') throw new JiraError('unexpected_shape', 'Jira returned an empty or unknown response.');
-    return v;
+  function asJson(v) {
+    if (typeof v !== 'string') return v;
+    try { return JSON.parse(v); } catch (e) { return undefined; }
+  }
+
+  function candidates(v, out, depth) {
+    v = asJson(v);
+    if (!v || typeof v !== 'object' || depth > 4) return out;
+    if (Array.isArray(v)) { out.push(v); return out; }
+    for (const k of ['payload', 'structuredContent', 'result', 'data']) candidates(v[k], out, depth + 1);
+    if (Array.isArray(v.content)) v.content.forEach((c) => { if (c && typeof c.text === 'string') candidates(c.text, out, depth + 1); });
+    out.push(v);
+    return out;
+  }
+
+  function skeleton(v, depth) {
+    const j = asJson(v);
+    if (typeof v === 'string') return j !== undefined && j !== null && typeof j === 'object' ? 'json:' + JSON.stringify(skeleton(j, depth)) : 'string';
+    if (v === null) return 'null';
+    if (Array.isArray(v)) return v.length && depth > 0 ? ['array(' + v.length + ')', skeleton(v[0], depth - 1)] : 'array(' + v.length + ')';
+    if (typeof v !== 'object') return typeof v;
+    if (depth <= 0) return 'object';
+    const o = {};
+    Object.keys(v).slice(0, 20).forEach((k) => { o[k] = skeleton(v[k], depth - 1); });
+    return o;
+  }
+
+  function shapeOf(result) {
+    const s = JSON.stringify(skeleton(result, 5));
+    return s.length > 700 ? s.slice(0, 700) + '...' : s;
+  }
+
+  function unwrap(result, accept, what) {
+    const ok = accept || ((c) => c && typeof c === 'object' && !Array.isArray(c));
+    const hit = candidates(result, [], 0).find(ok);
+    if (hit === undefined) throw new JiraError('unexpected_shape', (what || 'Jira returned an empty or unknown response.') + ' Shape: ' + shapeOf(result));
+    return hit;
   }
 
   class JiraError extends Error {
@@ -110,15 +135,33 @@
   }
 
   function parseSearch(result, site) {
-    const v = unwrap(result);
-    if (!Array.isArray(v.issues)) throw new JiraError('unexpected_shape', 'Search response has no issues list.');
-    return { issues: v.issues.map((i) => parseIssue(i, site)), next: v.isLast === false && v.nextPageToken ? v.nextPageToken : null };
+    const v = unwrap(result, (c) => c && nodesOf(c), 'Search response has no issues list (expected issues[] or issues.nodes[]).');
+    const list = nodesOf(v);
+    const info = v.issues && !Array.isArray(v.issues) ? v.issues.pageInfo : null;
+    let next = null;
+    if (info && info.hasNextPage === true) {
+      if (typeof info.endCursor !== 'string' || !info.endCursor) throw new JiraError('unexpected_shape', 'Search says more pages exist but gave no cursor.');
+      next = info.endCursor;
+    } else if (v.isLast === false && v.nextPageToken) next = v.nextPageToken;
+    return { issues: list.map((i) => parseIssue(i, site)), next };
+  }
+
+  function nodesOf(v) {
+    return v && Array.isArray(v.issues) ? v.issues : v.issues && Array.isArray(v.issues.nodes) ? v.issues.nodes : null;
+  }
+
+  function parseSingle(result, site) {
+    const v = unwrap(result, (c) => c && !Array.isArray(c) && (c.key || nodesOf(c)), 'Issue response has no issue (expected key or issues.nodes[1]).');
+    if (v.key) return parseIssue(v, site);
+    const list = nodesOf(v);
+    if (list.length !== 1) throw new JiraError('unexpected_shape', 'Issue response must contain exactly one issue (key or issues.nodes[1]).');
+    return parseIssue(list[0], site);
   }
 
   function parseResources(result) {
-    const v = unwrap(result);
-    const list = Array.isArray(v.resources) ? v.resources : [];
-    return list.filter((r) => r && r.cloudId).map((r) => ({ cloudId: str(r.cloudId), url: str(r.url) }));
+    const v = unwrap(result, (c) => Array.isArray(c) || (c && Array.isArray(c.resources)), 'Resources response has no resources list.');
+    const list = Array.isArray(v) ? v : v.resources;
+    return list.filter((r) => r && (r.cloudId || r.id)).map((r) => ({ cloudId: str(r.cloudId || r.id), url: str(r.url) }));
   }
 
   function toLocalSubtask(issue) {
@@ -129,7 +172,7 @@
     let v;
     try { v = JSON.parse(text); } catch (e) { throw new JiraError('unexpected_shape', 'Pasted text is not valid JSON.'); }
     if (v && v.data && typeof v.data === 'object') v = v.data;
-    const arr = Array.isArray(v) ? v : Array.isArray(v && v.issues) ? v.issues : v && v.key ? [v] : null;
+    const arr = Array.isArray(v) ? v : v && v.key ? [v] : v && typeof v === 'object' ? nodesOf(v) : null;
     if (!arr || !arr.length) throw new JiraError('unexpected_shape', 'No issues found in the pasted JSON.');
     return arr.map((i) => parseIssue(i, site));
   }
@@ -159,11 +202,31 @@
 
   function createClient(mcp, getSite) {
     let cloud = null;
+    let serverChecked = false;
+    async function ensureServer() {
+      if (serverChecked) return;
+      let hosts = null;
+      if (typeof mcp.listTools === 'function') {
+        try {
+          const r = await mcp.listTools();
+          const servers = r && Array.isArray(r.servers) ? r.servers : [];
+          hosts = servers.filter((x) => x && x.kind !== 'artifact' && Array.isArray(x.tools) && x.tools.some((t) => t && t.name === 'searchJiraIssuesUsingJql')).map((x) => x.server);
+        } catch (e) { hosts = null; }
+      }
+      if (hosts && hosts.length === 0) throw new JiraError('not_connected', 'No connected server offers the Jira read tools. Connect the Jira connector and reload.');
+      if (hosts && !hosts.includes('Atlassian MCP')) throw new JiraError('server_renamed', 'Jira tools are offered by a server named differently from the one this page declares. The page declaration needs updating.');
+      serverChecked = true;
+    }
+    function okResult(res, tool) {
+      if (res && res.isError) throw new JiraError('tool_error', 'Jira tool ' + tool + ' returned an error.');
+      return res;
+    }
     async function cloudId() {
+      await ensureServer();
       const site = str(getSite());
       if (site) return site;
       if (cloud) return cloud.cloudId;
-      const res = await mcp.callTool('Atlassian MCP', 'getAccessibleAtlassianResources', {});
+      const res = okResult(await mcp.callTool('Atlassian MCP', 'getAccessibleAtlassianResources', {}), 'getAccessibleAtlassianResources');
       const list = parseResources(res);
       if (list.length === 0) throw new JiraError('no_site', 'No Jira site is accessible. Set the Jira site in Settings.');
       if (list.length > 1) throw new JiraError('ambiguous_site', 'Several Jira sites are accessible. Set the Jira site in Settings.');
@@ -174,7 +237,7 @@
       const id = await cloudId();
       const input = { cloudId: id, jql, view: 'evidence', maxResults: 100 };
       if (token) input.nextPageToken = token;
-      const res = await mcp.callTool('Atlassian MCP', 'searchJiraIssuesUsingJql', input);
+      const res = okResult(await mcp.callTool('Atlassian MCP', 'searchJiraIssuesUsingJql', input), 'searchJiraIssuesUsingJql');
       return parseSearch(res, getSite() || (cloud && cloud.url) || id);
     }
     async function searchAll(jql) {
@@ -194,13 +257,13 @@
       loadSubtasks: (key) => searchAll('parent = ' + jqlQuote(key) + ' ORDER BY created ASC'),
       async loadIssue(key) {
         const id = await cloudId();
-        const res = await mcp.callTool('Atlassian MCP', 'getJiraIssue', { cloudId: id, issueIdOrKey: key, view: 'evidence' });
-        return parseIssue(unwrap(res), getSite() || (cloud && cloud.url) || id);
+        const res = okResult(await mcp.callTool('Atlassian MCP', 'getJiraIssue', { cloudId: id, issueIdOrKey: key, view: 'evidence' }), 'getJiraIssue');
+        return parseSingle(res, getSite() || (cloud && cloud.url) || id);
       },
     };
   }
 
-  const api = { JiraError, unwrap, parseIssue, parseSearch, parseResources, parseImport, toLocalSubtask, buildSprintJql, classify, createClient, siteUrl };
+  const api = { JiraError, unwrap, parseIssue, parseSearch, parseSingle, parseResources, parseImport, toLocalSubtask, buildSprintJql, classify, createClient, siteUrl };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Jira = api;
 })(typeof window !== 'undefined' ? window : globalThis);

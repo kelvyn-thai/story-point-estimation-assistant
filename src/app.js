@@ -1,10 +1,11 @@
 (function () {
   'use strict';
-  const { h, clear, toast, copyText, openModal, openPopover } = UI;
+  const { h, clear, toast, copyText, openModal, openPopover, coin } = UI;
   const C = Core;
 
   const S = {
     tab: 'estimation',
+    navCollapsed: false,
     settings: C.defaultSettings(),
     drafts: {},
     tickets: [],
@@ -26,7 +27,10 @@
     if (el) paintStorageChip(el);
   });
 
-  const ab = () => S.settings.framework.abbr || 'TS';
+  const ab = () => S.settings.framework.abbr || 'Coin';
+  const U = (n) => C.unitLabel(ab(), Number(n));
+  const val = (n, big, text) => h('span', { class: 'coin-val' }, coin(big), text || C.fmt(n) + ' ' + U(n));
+  const lab = (text) => h('span', { class: 'coin-val' }, coin(), text);
   const ticket = () => S.tickets.find((t) => t.key === S.ticketKey) || null;
   const draftId = (key) => 'draft-' + String(key).replace(/[^A-Za-z0-9_-]/g, '_');
   const uid = () => 'l-' + Math.random().toString(36).slice(2, 9);
@@ -76,7 +80,6 @@
       }
       return copy;
     });
-    d.assumptions = 'Illustrative demo data. Replace with the real scope assumptions.';
     return d;
   }
 
@@ -88,6 +91,7 @@
       if (saved && saved.draft) d = Store.normalizeDraft(saved.draft);
     } catch (e) { d = null; }
     if (!d) d = t.source === 'demo' ? seedDemoDraft(t) : newDraft();
+    d.subtasks.forEach((st) => { st.ts = C.reconcileTS(S.settings.framework, st.refId, st.ts); });
     S.drafts[t.key] = d;
   }
 
@@ -102,7 +106,7 @@
         existing.assignee = s.assignee;
         continue;
       }
-      d.subtasks.push(Object.assign({ otherMode: false }, s));
+      d.subtasks.push(Object.assign({}, s));
       added++;
     }
     return added;
@@ -183,7 +187,7 @@
       if (S.ticketKey && ticket() && !query) { renderMain(); loadLiveSubtasks(ticket()); return; }
     } catch (e) {
       const err = Jira.classify(e);
-      const unavailable = ['no_runtime', 'no_mcp', 'not_connected', 'server_not_connected'].includes(err.code);
+      const unavailable = ['no_runtime', 'no_mcp', 'not_connected', 'server_not_connected', 'server_renamed'].includes(err.code);
       S.jira = { status: 'error', message: unavailable ? 'Jira is not connected in this view. Showing demo data. Use “Import ticket” for a manual or pasted-JSON workflow.' : 'Jira request failed: ' + err.message };
       if (!S.tickets.length) loadDemo();
     }
@@ -209,13 +213,26 @@
   function renderShell() {
     const app = document.getElementById('app');
     clear(app);
-    const tab = (id, label) => h('button', { role: 'tab', type: 'button', id: 'tab-' + id, 'aria-selected': S.tab === id ? 'true' : 'false', 'aria-controls': 'panel', onclick: () => { if (S.tab !== id) { S.tab = id; history.replaceState(null, '', '#' + id); renderShell(); } } }, label);
-    app.append(h('div', { class: 'shell' },
-      h('aside', { class: 'sidebar' },
-        h('div', { class: 'brand' }, 'Estimation Assistant', h('small', null, 'Prepare before Planning Poker')),
+    const tab = (id, label) => h('button', { role: 'tab', type: 'button', id: 'tab-' + id, title: label, 'aria-label': label, 'aria-selected': S.tab === id ? 'true' : 'false', 'aria-controls': 'panel', onclick: () => { if (S.tab !== id) { S.tab = id; history.replaceState(null, '', '#' + id); renderShell(); } } }, h('span', { class: 'nav-ico', 'aria-hidden': 'true' }, label[0]), h('span', { class: 'nav-label' }, label));
+    const toggle = h('button', { class: 'nav-toggle', type: 'button', id: 'nav-toggle', 'aria-controls': 'side-nav', 'aria-expanded': String(!S.navCollapsed), 'aria-label': 'Collapse navigation', title: 'Collapse navigation',
+      onclick: () => { S.navCollapsed = !S.navCollapsed; paintNav(); store.save('ui', () => ({ v: 1, navCollapsed: S.navCollapsed })); } }, '«');
+    app.append(h('div', { class: 'shell' + (S.navCollapsed ? ' collapsed' : '') },
+      h('aside', { class: 'sidebar', id: 'side-nav' },
+        h('div', { class: 'side-top' }, h('div', { class: 'brand' }, 'Estimation Assistant', h('small', null, 'Prepare before Planning Poker')), toggle),
         h('nav', { class: 'nav', role: 'tablist', 'aria-label': 'Main', 'aria-orientation': 'vertical' }, tab('estimation', 'Estimation'), tab('settings', 'Settings'))),
       h('main', { class: 'main', id: 'panel', role: 'tabpanel', 'aria-labelledby': 'tab-' + S.tab })));
+    paintNav();
     renderMain();
+  }
+
+  function paintNav() {
+    const shell = document.querySelector('.shell'), t = document.getElementById('nav-toggle');
+    if (!shell || !t) return;
+    shell.classList.toggle('collapsed', S.navCollapsed);
+    t.setAttribute('aria-expanded', String(!S.navCollapsed));
+    t.setAttribute('aria-label', S.navCollapsed ? 'Expand navigation' : 'Collapse navigation');
+    t.title = t.getAttribute('aria-label');
+    t.textContent = S.navCollapsed ? '»' : '«';
   }
 
   function renderMain() {
@@ -261,13 +278,11 @@
       return root;
     }
 
-    root.append(renderTicketCard(t));
     refs.metrics = h('section', { class: 'metrics', 'aria-label': 'Summary' });
     refs.calc = h('aside', { class: 'card calc', 'aria-label': 'Estimate calculation' });
     refs.foot = h('tfoot');
     root.append(refs.metrics);
     root.append(h('div', { class: 'work' }, renderSubtaskCard(t), refs.calc));
-    root.append(renderCapacityAndNotes());
     root.append(h('div', { class: 'actions' },
       h('button', { class: 'btn', type: 'button', onclick: openFramework }, 'View sizing framework'),
       h('button', { class: 'btn', type: 'button', onclick: openExplain }, 'Explain estimation'),
@@ -282,30 +297,29 @@
     const assignees = [...new Set(inS.map((t) => t.assignee).filter(Boolean))].sort();
     const hasUnassigned = inS.some((t) => !t.assignee);
     const types = [...new Set(S.tickets.map((t) => t.type).filter(Boolean))].sort();
-    const vis = visibleTickets();
     const rerender = () => renderMain();
 
     const sprintSel = h('select', { id: 'f-sprint', onchange: (e) => { S.filter.sprint = e.target.value; S.filter.assignee = ''; keepTicketOrFirst(); } },
       optionList([{ value: '', label: 'All sprints' }, ...sprints.map((s) => ({ value: s.name, label: s.name + (s.state === 'active' ? ' (current)' : s.state === 'future' ? ' (upcoming)' : '') }))], S.filter.sprint));
     const asgSel = h('select', { id: 'f-assignee', onchange: (e) => { S.filter.assignee = e.target.value; keepTicketOrFirst(); } },
       optionList([{ value: '', label: 'All assignees' }, ...assignees.map((a) => ({ value: a, label: a })), ...(hasUnassigned ? [{ value: '__none__', label: 'Unassigned' }] : [])], S.filter.assignee));
-    const tkSel = h('select', { id: 'f-ticket', onchange: (e) => selectTicket(e.target.value), disabled: !vis.length },
-      vis.length ? optionList(vis.map((t) => ({ value: t.key, label: t.key + ' · ' + t.title })), S.ticketKey) : [h('option', { value: '' }, 'No tickets')]);
-    if (vis.length && !vis.some((t) => t.key === S.ticketKey)) tkSel.insertBefore(h('option', { value: '', selected: true }, 'Select a ticket'), tkSel.firstChild);
+    const tkSel = h('select', { id: 'f-ticket', onchange: (e) => selectTicket(e.target.value) });
+    fillTicketSelect();
 
     const search = h('input', { type: 'search', id: 'f-q', value: S.filter.query, placeholder: 'Search key or title', 'aria-label': 'Search by issue key or title',
       onkeydown: (e) => { if (e.key === 'Enter') searchCommit(e.target.value); },
-      oninput: (e) => { S.filter.query = e.target.value; refreshTicketSelect(); } });
+      oninput: (e) => { S.filter.query = e.target.value; fillTicketSelect(); } });
     const typeSel = h('select', { id: 'f-type', 'aria-label': 'Filter by issue type', onchange: (e) => { S.filter.type = e.target.value; keepTicketOrFirst(); } },
       optionList([{ value: '', label: 'All issue types' }, ...types.map((x) => ({ value: x, label: x }))], S.filter.type));
 
-    function refreshTicketSelect() {
-      const v = visibleTickets();
+    function fillTicketSelect() {
+      const v = visibleTickets(), active = ticket();
+      const list = active && !v.includes(active) ? v.concat(active) : v;
       clear(tkSel);
-      if (!v.length) { tkSel.append(h('option', { value: '' }, 'No tickets')); tkSel.disabled = true; return; }
-      tkSel.disabled = false;
-      if (!v.some((t) => t.key === S.ticketKey)) tkSel.append(h('option', { value: '', selected: true }, 'Select a ticket'));
-      v.forEach((t) => tkSel.append(h('option', { value: t.key, selected: t.key === S.ticketKey }, t.key + ' · ' + t.title)));
+      tkSel.disabled = !list.length;
+      if (!list.length) { tkSel.append(h('option', { value: '' }, 'No tickets')); return; }
+      if (!active) tkSel.append(h('option', { value: '', selected: true }, 'Select a ticket'));
+      list.forEach((t) => tkSel.append(h('option', { value: t.key, selected: t.key === S.ticketKey }, t.key + ' · ' + t.title)));
     }
     async function searchCommit(q) {
       S.filter.query = q;
@@ -314,9 +328,8 @@
     }
     function keepTicketOrFirst() {
       const v = visibleTickets();
-      if (v.some((t) => t.key === S.ticketKey)) rerender();
-      else if (v.length) selectTicket(v[0].key);
-      else { S.ticketKey = null; rerender(); }
+      if (!ticket() && v.length) selectTicket(v[0].key);
+      else rerender();
     }
 
     return h('div', null,
@@ -327,36 +340,17 @@
         h('button', { class: 'btn', type: 'button', onclick: openImport }, 'Import ticket')));
   }
 
-  function renderTicketCard(t) {
-    const link = t.url && t.url.startsWith('https://') ? h('a', { href: t.url, target: '_blank', rel: 'noopener noreferrer' }, t.key) : h('strong', null, t.key);
-    const spText = t.officialSP != null ? t.officialSP + ' SP' : t.spFieldFound === false ? 'Story Points field not found on this issue' : 'Not set';
-    const subs = t.subtasks || [];
-    return h('section', { class: 'card ticket-card' },
-      h('div', { class: 'ticket-head' },
-        h('div', null, h('h2', null, link, ' · ', t.title),
-          h('div', { class: 'meta' }, h('span', null, 'Type: ', t.type || 'n/a'), h('span', null, 'Assignee: ', t.assignee || 'Unassigned'), h('span', null, 'Status: ', t.status || 'n/a'),
-            h('span', null, 'Official Jira SP: ', h('strong', null, spText)), t.sprint ? h('span', null, 'Sprint: ', t.sprint.name) : null)),
-        chipSource(t.source)),
-      h('details', { class: 'more' }, h('summary', null, 'Description, acceptance criteria, subtasks and links'),
-        h('div', { class: 'two' },
-          h('div', null, h('div', { class: 'lbl' }, 'Description'), h('div', { class: 'prose' }, t.description || 'No description.')),
-          h('div', null, h('div', { class: 'lbl' }, 'Acceptance criteria'), h('div', { class: 'prose' }, t.acceptance || 'None found in Jira. Add scope assumptions below instead of inventing requirements.'))),
-        h('div', { class: 'two', style: 'margin-top:10px' },
-          h('div', null, h('div', { class: 'lbl' }, 'Existing Jira subtasks (' + subs.length + ')'),
-            subs.length ? h('ul', { class: 'plain' }, subs.map((s) => h('li', null, s.key + ' · ' + s.title))) : h('p', { class: 'muted small' }, t.subtasksError || (S.subtasksLoading ? 'Loading…' : 'No existing subtasks.'))),
-          h('div', null, h('div', { class: 'lbl' }, 'Linked issues and dependencies'),
-            (t.links && t.links.length) ? h('ul', { class: 'plain' }, t.links.map((l) => h('li', null, l.relation + ' ' + l.key + (l.title ? ' · ' + l.title : '')))) : h('p', { class: 'muted small' }, 'None returned.')))));
-  }
-
   function renderSubtaskCard(t) {
     const d = S.drafts[t.key];
-    const table = h('table', null,
-      h('thead', null, h('tr', null, h('th', { class: 'col-title' }, 'Subtask'), h('th', { class: 'col-assignee' }, 'Assignee'), h('th', { class: 'col-ref' }, 'Reference task'), h('th', { class: 'col-ts' }, 'Technical Size (' + ab() + ')'), h('th', { class: 'col-act' }, 'Actions'))),
+    const table = h('table', { class: 'subtasks' },
+      h('thead', null, h('tr', null, h('th', { class: 'col-title' }, 'Subtask'), h('th', { class: 'col-assignee' }, 'Assignee'), h('th', { class: 'col-ref' }, 'Reference task'), h('th', { class: 'col-ts' }, lab(C.unitLabel(ab(), 2))), h('th', { class: 'col-act' }, 'Actions'))),
       refs.foot);
+    const list = h('datalist', { id: 'assignee-options' });
     const renderRows = () => {
       table.querySelectorAll('tbody').forEach((x) => x.remove());
       if (!d.subtasks.length) refs.foot.before(h('tbody', null, h('tr', null, h('td', { colspan: '5', class: 'empty' }, 'No subtasks yet. Import the existing Jira subtasks or add a proposed one.'))));
       d.subtasks.forEach((st) => refs.foot.before(rowEl(st, d, renderRows)));
+      list.replaceChildren(...['Unassigned', ...assigneeOptions(t, d)].map((v) => h('option', { value: v })));
     };
     renderRows();
     const importable = (t.subtasks || []).filter((s) => !d.subtasks.some((x) => x.key === s.key)).length;
@@ -364,9 +358,17 @@
       h('div', { class: 'card-head' }, h('h2', null, 'Subtask assessment'),
         h('div', { class: 'row-actions', style: 'margin:0' },
           h('button', { class: 'btn small', type: 'button', disabled: !importable, title: importable ? '' : 'No new Jira subtasks to import', onclick: () => { const n = mergeSubtasks(t, t.subtasks || []); saveDraft(); toast(n + ' Jira subtask(s) imported as unassessed'); renderMain(); } }, 'Import Jira subtasks' + (importable ? ' (' + importable + ')' : '')),
-          h('button', { class: 'btn small', type: 'button', onclick: () => { const st = { id: uid(), source: 'local', key: '', title: '', assignee: t.assignee || '', refId: '', ts: null, otherMode: false, notes: '', override: '' }; d.subtasks.push(st); saveDraft(); renderRows(); updateDerived(); const inp = table.querySelector('tbody:last-of-type input'); if (inp) inp.focus(); } }, '+ Add subtask'))),
-      h('div', { class: 'table-wrap' }, table),
-      h('p', { class: 'muted small', style: 'margin-top:8px' }, 'Unassessed subtasks are not counted as zero. Nothing here is written back to Jira.'));
+          h('button', { class: 'btn small', type: 'button', onclick: () => { const st = { id: uid(), source: 'local', key: '', title: '', assignee: t.assignee || '', refId: '', ts: null, notes: '', override: '' }; d.subtasks.push(st); saveDraft(); renderRows(); updateDerived(); const inp = table.querySelector('tbody:last-of-type input[data-f=title]'); if (inp) inp.focus(); } }, '+ Add subtask'))),
+      h('div', { class: 'table-wrap' }, table), list,
+      h('p', { class: 'muted small', style: 'margin-top:8px' }, 'Unassessed subtasks are not counted as zero. Nothing here is written back to Jira.'),
+      t.subtasksError ? h('p', { class: 'err small' }, 'Jira subtasks could not be loaded: ' + t.subtasksError) : S.subtasksLoading ? h('p', { class: 'muted small' }, 'Loading Jira subtasks…') : null);
+  }
+
+  const openNotes = new Set();
+
+  function assigneeOptions(t, d) {
+    const all = [t.assignee, ...S.tickets.map((x) => x.assignee), ...(t.subtasks || []).map((x) => x.assignee), ...d.subtasks.map((x) => x.assignee)];
+    return [...new Set(all.filter(Boolean))].sort((x, y) => x.localeCompare(y));
   }
 
   function rowEl(st, d, rerenderAll) {
@@ -378,64 +380,52 @@
     const rebuild = (focusSel) => { const n = rowEl(st, d, rerenderAll); tb.replaceWith(n); if (focusSel) { const f = n.querySelector(focusSel); if (f) f.focus(); } };
     const changed = () => { saveDraft(); updateDerived(); };
 
-    const title = ro ? h('div', { class: 'ro' }, st.title) : h('input', { type: 'text', value: st.title, placeholder: 'Subtask title', 'aria-label': 'Subtask title', oninput: (e) => { st.title = e.target.value; changed(); } });
-    const origin = h('div', { class: 'rowtag' }, ro ? h('span', { class: 'chip imported' }, 'Jira ' + st.key) : h('span', { class: 'chip draft' }, 'Proposed (local)'),
-      C.toTS(st.ts) === null ? h('span', { class: 'chip warn' }, 'Unassessed') : null);
-    const assignee = ro ? h('div', { class: 'ro' }, st.assignee || '—') : h('input', { type: 'text', value: st.assignee, 'aria-label': 'Subtask assignee', oninput: (e) => { st.assignee = e.target.value; changed(); } });
+    const origin = ro ? h('span', { class: 'chip imported', title: 'Imported from Jira (read-only)' }, st.key) : h('span', { class: 'chip draft', title: 'Proposed here, not in Jira' }, 'Local');
+    const title = ro ? h('div', { class: 'ro' }, st.title) : h('input', { type: 'text', value: st.title, placeholder: 'Subtask title', 'aria-label': 'Subtask title', 'data-f': 'title', oninput: (e) => { st.title = e.target.value; changed(); } });
 
-    const refSel = h('select', { 'aria-label': 'Reference task', 'data-f': 'ref', onchange: (e) => { st.refId = e.target.value; st.ts = null; st.otherMode = false; changed(); rebuild('[data-f=ref]'); } },
+    const options = assigneeOptions(ticket(), d);
+    const assignee = ro ? h('div', { class: 'ro' }, st.assignee || 'Unassigned') : h('input', { type: 'text', list: 'assignee-options', value: st.assignee || 'Unassigned', 'aria-label': 'Subtask assignee', placeholder: 'Search assignee',
+      onfocus: (e) => e.target.select(),
+      onchange: (e) => {
+        const v = e.target.value.trim();
+        const hit = v === '' || /^unassigned$/i.test(v) ? '' : options.find((o) => o.toLowerCase() === v.toLowerCase());
+        if (hit === undefined) { toast('Pick an assignee from the list, or Unassigned.', 'warn'); e.target.value = st.assignee || 'Unassigned'; return; }
+        st.assignee = hit; e.target.value = hit || 'Unassigned'; changed();
+      } });
+
+    const refSel = h('select', { 'aria-label': 'Reference task', 'data-f': 'ref', onchange: (e) => { st.refId = e.target.value; st.ts = C.reconcileTS(fw, st.refId, st.ts); changed(); rebuild('[data-f=ref]'); } },
       h('option', { value: '' }, 'Choose reference…'),
       ...fw.refs.map((r) => h('option', { value: r.id, selected: r.id === st.refId }, r.task + ' (' + r.values.join('/') + ')')),
       h('option', { value: C.CUSTOM_REF, selected: st.refId === C.CUSTOM_REF }, 'Custom assessment'));
 
     const allowed = C.allowedValues(fw, st.refId);
-    let tsCell;
     const ts = C.toTS(st.ts);
-    if (!st.refId) tsCell = h('span', { class: 'muted small' }, 'Pick a reference or Custom first');
-    else if (st.refId === C.CUSTOM_REF || st.otherMode || (ts !== null && allowed.length && !allowed.includes(ts))) {
-      const numInput = h('input', { type: 'number', min: '1', step: '1', value: ts === null ? '' : ts, 'aria-label': 'Technical Size', 'data-f': 'ts', placeholder: 'e.g. 5', list: 'ts-scale',
-        oninput: (e) => { st.ts = C.toTS(e.target.value); const wasOver = C.needsOverrideReason(fw, st); changed(); const tag = tr.querySelector('.chip.warn'); if (tag) tag.remove(); if (C.toTS(st.ts) === null) tr.querySelector('.rowtag').append(h('span', { class: 'chip warn' }, 'Unassessed')); if (wasOver !== C.needsOverrideReason(fw, st)) rebuild('[data-f=ts]'); } });
-      tsCell = h('div', null, numInput, st.refId !== C.CUSTOM_REF ? h('button', { class: 'btn small', type: 'button', style: 'margin-top:4px', onclick: () => { st.otherMode = false; st.ts = null; changed(); rebuild('[data-f=ts]'); } }, 'Use allowed values') : null);
-    } else {
-      const sel = h('select', { 'aria-label': 'Technical Size', 'data-f': 'ts', onchange: (e) => { if (e.target.value === '__other') { st.otherMode = true; st.ts = null; } else st.ts = C.toTS(e.target.value); changed(); rebuild('[data-f=ts]'); } },
-        h('option', { value: '' }, 'Unassessed'), ...allowed.map((v) => h('option', { value: v, selected: ts === v }, v + ' ' + ab())), h('option', { value: '__other' }, 'Other value…'));
-      tsCell = sel;
-    }
+    let tsCell;
+    if (!st.refId) tsCell = h('span', { class: 'muted small' }, 'Pick a reference');
+    else if (st.refId === C.CUSTOM_REF) tsCell = h('input', { type: 'number', min: '1', step: '1', value: ts === null ? '' : ts, 'aria-label': 'Technical Size', 'data-f': 'ts', placeholder: 'e.g. 5', oninput: (e) => { st.ts = C.toTS(e.target.value); changed(); } });
+    else if (allowed.length === 1) tsCell = h('span', { class: 'ts-fixed mono coin-val', 'data-f': 'ts', title: 'Fixed by the reference task' }, coin(), allowed[0] + ' ' + U(allowed[0]));
+    else tsCell = h('select', { 'aria-label': 'Technical Size', 'data-f': 'ts', onchange: (e) => { st.ts = C.toTS(e.target.value); changed(); } },
+      h('option', { value: '' }, 'Unassessed'), ...allowed.map((v) => h('option', { value: v, selected: ts === v }, v + ' ' + U(v))));
 
-    const need = C.needsOverrideReason(fw, st);
-    const overrideBox = need ? h('div', { class: 'need-reason', style: 'margin-top:6px' },
-      h('input', { type: 'text', value: st.override, class: st.override.trim() ? '' : 'invalid', placeholder: 'Justify value outside ' + allowed.join('/'), 'aria-label': 'Override justification', oninput: (e) => { st.override = e.target.value; e.target.className = e.target.value.trim() ? '' : 'invalid'; changed(); } }),
-      h('span', { class: 'err' }, st.override.trim() ? '' : 'Justification required')) : null;
+    const notesRow = h('tr', { class: 'notes-row', hidden: !openNotes.has(st.id) }, h('td', { colspan: '5' },
+      h('textarea', { 'aria-label': 'Assessment notes: reasoning, assumptions, risks', placeholder: 'Reasoning, assumptions, risks, dependencies', oninput: (e) => { st.notes = e.target.value; dot.hidden = !st.notes.trim(); saveDraft(); } }, st.notes)));
+    notesRow.querySelector('textarea').value = st.notes;
+    const dot = h('span', { class: 'dot', title: 'Has notes', hidden: !st.notes.trim() });
+    const notesBtn = h('button', { class: 'btn small notes-btn', type: 'button', 'aria-label': 'Notes for ' + (st.title || 'subtask'), 'aria-expanded': String(openNotes.has(st.id)),
+      title: 'Notes: reasoning, assumptions, risks', onclick: () => { const open = !openNotes.has(st.id); open ? openNotes.add(st.id) : openNotes.delete(st.id); notesRow.hidden = !open; notesBtn.setAttribute('aria-expanded', String(open)); if (open) notesRow.querySelector('textarea').focus(); } }, '📝', dot);
 
-    const notes = h('textarea', { 'aria-label': 'Assessment notes', placeholder: 'Reasoning, assumptions, risks, dependencies', oninput: (e) => { st.notes = e.target.value; saveDraft(); } }, st.notes);
-    notes.value = st.notes;
+    const del = ro ? null
+      : h('button', { class: 'btn small danger', type: 'button', title: 'Remove subtask', 'aria-label': 'Remove subtask ' + (st.title || ''), onclick: () => { d.subtasks = d.subtasks.filter((x) => x.id !== st.id); d.groups = d.groups.map((g) => Object.assign({}, g, { subtaskIds: g.subtaskIds.filter((i) => i !== st.id) })); openNotes.delete(st.id); saveDraft(); rerenderAll(); updateDerived(); } }, '✕');
 
-    const del = ro ? h('span', { class: 'muted small', title: 'Jira subtasks cannot be removed here; nothing is written to Jira.' }, 'Jira')
-      : h('button', { class: 'btn small danger', type: 'button', 'aria-label': 'Remove subtask ' + (st.title || ''), onclick: () => { d.subtasks = d.subtasks.filter((x) => x.id !== st.id); d.groups = d.groups.map((g) => Object.assign({}, g, { subtaskIds: g.subtaskIds.filter((i) => i !== st.id) })); saveDraft(); rerenderAll(); updateDerived(); } }, 'Remove');
-
-    tr.append(h('td', null, title, origin), h('td', null, assignee), h('td', null, refSel), h('td', null, tsCell, overrideBox), h('td', null, del));
-    tb.append(tr, h('tr', { class: 'notes-row' }, h('td', { colspan: '5' }, notes)));
+    tr.append(h('td', null, h('div', { class: 'title-cell' }, origin, title)), h('td', null, assignee), h('td', null, refSel), h('td', null, tsCell.classList.contains('coin-val') ? tsCell : h('div', { class: 'coin-val' }, coin(), tsCell)), h('td', null, h('div', { class: 'act-cell' }, notesBtn, del)));
+    tb.append(tr, notesRow);
     return tb;
   }
 
-  function renderCapacityAndNotes() {
-    const d = D();
-    const num = (k, label) => field(label + ' (' + ab() + ')', h('input', { type: 'number', min: '0', step: '1', id: 'adj-' + k, value: d.capacityAdjust[k] || 0, oninput: (e) => { d.capacityAdjust[k] = Math.max(0, Number(e.target.value) || 0); saveDraft(); updateDerived(); } }), 'adj-' + k);
-    const area = (k, label, ph) => field(label, h('textarea', { id: 'n-' + k, placeholder: ph, oninput: (e) => { d[k] = e.target.value; saveDraft(); } }, d[k]), 'n-' + k);
-    const cap = h('details', { class: 'card', open: true }, h('summary', { style: 'cursor:pointer;font-weight:700' }, 'Available capacity for this assignee'),
-      h('p', { class: 'muted small', style: 'margin:6px 0' }, 'Historical capacity is a reference, not a guarantee. Subtract what is already taken in this sprint.'),
-      h('div', { class: 'grid2' }, num('leave', 'Planned leave'), num('other', 'Other assigned tickets'), num('meetings', 'Meetings and operations'), num('incidents', 'Incidents and unplanned work')));
-    cap.querySelectorAll('textarea').forEach((x) => (x.value = x.textContent));
-    const notes = h('section', { class: 'card', style: 'margin-bottom:14px' }, h('h3', null, 'Assumptions, risks and dependencies'),
-      h('div', { class: 'notes-grid' }, area('assumptions', 'Assumptions and uncertainty', 'What is assumed or unknown?'), area('risks', 'Technical risks', 'What could make this bigger?'), area('dependencies', 'Dependencies', 'Teams, tickets, releases')));
-    notes.querySelectorAll('textarea').forEach((x) => { x.value = d[x.id.slice(2)]; });
-    return h('div', { style: 'display:grid;gap:14px;margin-bottom:14px' }, cap, notes);
-  }
-
-  function baselineCards() {
+  function baselineCards(icons) {
     const cap = S.settings.capacity, n = Math.max(0, Math.min(20, Math.round(Number(cap.historicalSubtasks)) || 0));
     const wrap = h('div', { class: 'ts-cards' });
-    for (let i = 0; i < n; i++) wrap.append(h('div', { class: 'ts-card' }, cap.avgTS + ' ' + ab(), h('small', null, String.fromCharCode(65 + (i % 26)))));
+    for (let i = 0; i < n; i++) wrap.append(h('div', { class: 'ts-card' }, icons ? val(cap.avgTS, false, String(cap.avgTS)) : cap.avgTS + ' ' + U(cap.avgTS), h('small', null, String.fromCharCode(65 + (i % 26)))));
     if (Math.round(Number(cap.historicalSubtasks)) > 20) wrap.append(h('div', { class: 'ts-card' }, '+' + (Math.round(Number(cap.historicalSubtasks)) - 20)));
     return wrap;
   }
@@ -444,12 +434,12 @@
     const s = S.settings, r = C.compute(s, D() || { subtasks: [] });
     return h('div', null,
       h('p', { class: 'muted' }, '1 developer · 1 sprint'),
-      s.capacity.historicalSubtasks > 0 && s.capacity.avgTS > 0 ? baselineCards() : h('p', { class: 'err' }, 'Set historical subtasks and average ' + ab() + ' in Settings.'),
-      h('div', { class: 'formula-line' }, s.capacity.historicalSubtasks + ' subtasks × ' + s.capacity.avgTS + ' ' + ab() + ' = ' + C.fmt(r.baseline) + ' ' + ab()),
+      s.capacity.historicalSubtasks > 0 && s.capacity.avgTS > 0 ? baselineCards(true) : h('p', { class: 'err' }, 'Set historical subtasks and average ' + ab() + ' per subtask in Settings.'),
+      h('div', { class: 'formula-line' }, s.capacity.historicalSubtasks + ' subtasks × ' + s.capacity.avgTS + ' ' + U(s.capacity.avgTS) + ' = ' + C.fmt(r.baseline) + ' ' + U(r.baseline)),
       h('p', { class: 'muted small', style: 'margin:8px 0' }, 'Historical capacity reference, not a fixed delivery target.'),
       h('hr', { class: 'hr' }),
       h('h4', null, 'Story Point calibration'),
-      h('p', { style: 'font-weight:700;margin-top:4px' }, s.calibration.refTS + ' ' + ab() + ' ≈ ' + s.calibration.refSP + ' SP'),
+      h('p', { style: 'font-weight:700;margin-top:4px' }, s.calibration.refTS + ' ' + U(s.calibration.refTS) + ' ≈ ' + s.calibration.refSP + ' SP'),
       h('p', { class: 'muted small' }, (r.calibrationStatus === 'calibrated' ? 'Calibrated against team reference stories' : 'Initial assumption') + ' · editable in Settings'));
   }
 
@@ -460,18 +450,19 @@
     const a = ab();
     clear(refs.metrics);
     refs.metrics.append(
-      h('div', { class: 'card metric' }, h('div', { class: 'k' }, 'Total Technical Size'), h('div', { class: 'v mono' }, C.fmt(r.ts.total) + ' ' + a),
+      h('div', { class: 'card metric' }, h('div', { class: 'k' }, 'Total Technical Size'), h('div', { class: 'v mono' }, val(r.ts.total, true)),
         h('div', { class: 'sub' }, r.ts.assessed + ' assessed' + (r.ts.unassessed ? ' · ' + r.ts.unassessed + ' unassessed (not counted)' : ''))),
       h('div', { class: 'card metric' }, h('div', { class: 'k' }, 'Proposed Story Points'), h('div', { class: 'v mono' }, r.sp.value == null ? '—' : r.sp.value + ' SP'),
+        r.partial ? h('div', { class: 'warn-pill' }, 'Partial estimation') : null,
         h('div', { class: 'sub' }, 'Proposal for Planning Poker, not the agreed estimate' + (r.sp.overridden ? ' · your override' : ''))),
       h('div', { class: 'card metric ' + (r.exceeds ? 'exceeds' : '') }, h('div', { class: 'k' }, 'Capacity utilization'),
         h('div', { class: 'v mono' }, r.util ? r.util.percent + '%' : 'n/a'),
-        r.util ? (r.exceeds ? h('div', { class: 'warn-pill' }, '⚠ Exceeds sprint capacity') : h('div', { class: 'sub' }, 'Within available capacity'))
+        r.util ? (r.exceeds ? h('div', { class: 'warn-pill' }, '⚠ Exceeds sprint capacity' + (r.partial ? ' (partial)' : '')) : r.partial ? h('div', { class: 'warn-pill' }, 'Partial estimation: fit not confirmed') : h('div', { class: 'sub' }, 'Within available capacity'))
           : h('div', { class: 'sub' }, 'Available capacity is zero or not set'),
-        h('div', { class: 'sub' }, 'vs ' + C.fmt(r.capacity.available) + ' ' + a + ' available')));
+        h('div', { class: 'sub' }, 'vs ', val(r.capacity.available), ' available')));
     renderCalc(r, t, d);
     refs.foot && clear(refs.foot);
-    refs.foot && refs.foot.append(h('tr', null, h('td', { colspan: '3' }, 'Total technical size'), h('td', { colspan: '2' }, C.fmt(r.ts.total) + ' ' + a + (r.ts.unassessed ? ' (+' + r.ts.unassessed + ' unassessed)' : ''))));
+    refs.foot && refs.foot.append(h('tr', null, h('td', { colspan: '3' }, 'Total technical size'), h('td', { colspan: '2' }, val(r.ts.total), (r.ts.unassessed ? ' (+' + r.ts.unassessed + ' unassessed)' : ''))));
   }
 
   function renderCalc(r, t, d) {
@@ -482,62 +473,43 @@
       if (activePopover) { activePopover.close(); return; }
       activePopover = openPopover({ trigger: infoBtn, title: 'Capacity baseline', body: baselinePopoverBody(), onClose: () => { activePopover = null; } });
     } }, 'i');
-    const ov = d.spOverride || { value: '', reason: '' };
+    const ov = d.spOverride || { value: '' };
     const scale = C.cleanScale(cal.scale);
-    const reasonMissing = ov.value !== '' && Number(ov.value) > 0 && !String(ov.reason || '').trim();
-    const ovSel = h('select', { id: 'sp-override', 'aria-label': 'Override proposed Story Points', onchange: (e) => { d.spOverride = e.target.value ? { value: Number(e.target.value), reason: (d.spOverride && d.spOverride.reason) || '' } : null; saveDraft(); updateDerived(); const f = document.getElementById(e.target.value ? 'sp-reason' : 'sp-override'); if (f) f.focus(); } },
-      h('option', { value: '' }, 'Use suggestion'), ...scale.map((v) => h('option', { value: v, selected: Number(ov.value) === v }, v + ' SP')));
-    const reason = Number(ov.value) > 0 ? h('input', { type: 'text', id: 'sp-reason', class: reasonMissing ? 'invalid' : '', value: ov.reason || '', placeholder: 'Reason for override (required)', 'aria-label': 'Override reason', oninput: (e) => { d.spOverride.reason = e.target.value; e.target.className = e.target.value.trim() ? '' : 'invalid'; saveDraft(); const msg = refs.calc.querySelector('.ov-err'); if (msg) msg.textContent = e.target.value.trim() ? '' : 'Add a reason: the override is not applied until you do.'; refs.metrics && updateMetricsOnly(); } }) : null;
-
-    const splitBlock = splitSummary(r, d);
+    const ovSel = h('select', { id: 'sp-override', 'aria-label': 'Proposed Story Points', class: r.sp.overridden ? 'chosen' : '', onchange: (e) => { d.spOverride = e.target.value ? { value: Number(e.target.value), reason: '' } : null; saveDraft(); updateDerived(); const f = document.getElementById('sp-override'); if (f) f.focus(); } },
+      h('option', { value: '' }, 'Use suggestion' + (r.suggested == null ? '' : ' (' + r.suggested + ' SP)')), ...scale.map((v) => h('option', { value: v, selected: Number(ov.value) === v }, v + ' SP')));
+    const capInput = h('input', { type: 'number', min: '0', step: '1', id: 'cap-override', 'aria-label': 'Available capacity override (' + a + ')', placeholder: C.fmt(r.baseline), value: d.capacityOverride === null || d.capacityOverride === undefined ? '' : d.capacityOverride,
+      oninput: (e) => { d.capacityOverride = e.target.value === '' ? null : Math.max(0, Number(e.target.value) || 0); saveDraft(); updateDerived(); const f = document.getElementById('cap-override'); if (f) f.focus(); } });
 
     refs.calc.append(
       h('h2', null, 'Estimate calculation'),
-      h('div', { class: 'row' }, h('span', { class: 'label-row' }, 'Reference baseline', infoBtn), h('strong', { class: 'mono' }, cal.refTS + ' ' + a + ' / ' + cal.refSP + ' SP')),
-      h('span', { class: 'chip ' + (r.calibrationStatus === 'calibrated' ? 'live' : 'warn') }, r.calibrationStatus === 'calibrated' ? 'Calibrated against team references' : 'Assumed, not yet calibrated'),
+      h('div', { class: 'row' }, h('span', { class: 'label-row' }, 'Reference baseline', infoBtn), h('strong', { class: 'mono coin-val' }, coin(), cal.refTS + ' ' + U(cal.refTS) + ' / ' + cal.refSP + ' SP')),
+      ...(r.partial ? [h('div', { class: 'warn-pill', role: 'status' }, 'Partial estimation: ' + r.ts.assessed + ' of ' + (r.ts.assessed + r.ts.unassessed) + ' subtasks assessed')] : []),
       h('div', { class: 'formula mono', 'aria-label': 'Raw Story Point calculation' }, r.raw === null ? 'No calculation yet' : C.fmt(r.ts.total) + ' × (' + cal.refSP + ' / ' + cal.refTS + ') = ' + C.fmt(r.raw)),
-      h('div', { class: 'row' }, h('div', null, h('div', { style: 'font-weight:600' }, 'Nearest value on scale'), h('div', { class: 'muted small' }, 'Proposal for Planning Poker. Ties go to the higher value.')), h('span', { class: 'big-sp' }, r.suggested == null ? '—' : r.suggested + ' SP')),
-      h('div', { class: 'stack', style: 'margin-top:6px' }, field('Proposed SP (your choice)', ovSel, 'sp-override'), reason, h('span', { class: 'err ov-err' }, reasonMissing ? 'Add a reason: the override is not applied until you do.' : '')),
-      h('dl', { class: 'kv' },
-        h('dt', null, 'Total ' + a), h('dd', { class: 'mono' }, C.fmt(r.ts.total)),
-        h('dt', null, 'Raw calculated SP'), h('dd', { class: 'mono' }, r.raw === null ? 'n/a' : C.fmt(r.raw)),
-        h('dt', null, 'Suggested SP'), h('dd', { class: 'mono' }, r.suggested == null ? 'n/a' : r.suggested),
-        h('dt', null, 'Proposed SP (selected)'), h('dd', { class: 'mono' }, r.sp.value == null ? 'n/a' : r.sp.value + (r.sp.overridden ? ' (override)' : '')),
-        h('dt', null, 'Official Jira SP'), h('dd', { class: 'mono' }, t.officialSP != null ? t.officialSP : 'not set')),
-      h('div', { class: 'row' }, h('span', null, 'Capacity'), h('strong', { class: 'mono' }, r.util ? C.fmt(r.ts.total) + ' / ' + C.fmt(r.capacity.available) + ' = ' + r.util.percent + '%' : 'unavailable')),
-      r.util ? h('p', { class: 'muted small' }, C.fmt(r.util.ratio) + ' sprint-capacity equivalents. Not a delivery date.') : h('p', { class: 'muted small' }, 'No capacity available to compare against.'),
-      h('hr', { class: 'hr' }), splitBlock);
-  }
-
-  function updateMetricsOnly() {
-    const d = D();
-    if (!d || !refs.metrics) return;
-    const r = C.compute(S.settings, d);
-    const v = refs.metrics.children[1] && refs.metrics.children[1].querySelector('.v');
-    if (v) v.textContent = r.sp.value == null ? '—' : r.sp.value + ' SP';
-    const kvs = refs.calc.querySelectorAll('.kv dd');
-    if (kvs[3]) kvs[3].textContent = r.sp.value == null ? 'n/a' : r.sp.value + (r.sp.overridden ? ' (override)' : '');
+      h('div', { class: 'row' }, h('div', null, h('div', { style: 'font-weight:600' }, 'Suggested Story Points'), h('div', { class: 'muted small' }, 'Nearest value on scale. Ties go to the higher value.')), h('span', { class: 'big-sp' }, r.suggested == null ? '—' : r.suggested + ' SP')),
+      h('div', { class: 'stack', style: 'margin-top:6px' }, field('Proposed Story Points (your choice)', ovSel, 'sp-override')),
+      h('hr', { class: 'hr' }),
+      h('div', { class: 'row' }, h('span', null, 'Capacity utilization'), h('strong', { class: 'mono' }, r.util ? C.fmt(r.ts.total) + ' / ' + C.fmt(r.capacity.available) + ' = ' + r.util.percent + '%' : 'unavailable')),
+      field(lab('Available capacity (' + C.unitLabel(a, 2) + ', blank = baseline)'), capInput, 'cap-override'),
+      h('hr', { class: 'hr' }), splitSummary(r, d));
   }
 
   function splitSummary(r, d) {
     const a = ab();
+    if (!r.split && !r.exceeds) return h('div', null, h('button', { class: 'btn small', type: 'button', onclick: openSplitEditor }, 'Split'));
     let rows, note;
     if (r.split) {
       rows = r.split.groups;
-      note = r.split.check.ok ? h('p', { class: 'status-ok small' }, '✓ Reconciles with ' + C.fmt(r.split.check.original) + ' ' + a) : h('p', { class: 'status-bad small' }, '⚠ Does not reconcile. Open the split editor.');
-    } else if (r.exceeds) {
+      note = r.split.check.ok ? h('p', { class: 'status-ok small' }, '✓ Reconciles with ' + C.fmt(r.split.check.original) + ' ' + U(r.split.check.original)) : h('p', { class: 'status-bad small' }, '⚠ Does not reconcile. Open the split editor.');
+    } else {
       const ids = C.suggestSplit(d.subtasks, r.capacity.available);
       const groups = ids.map((x, i) => ({ id: 'tmp' + i, title: 'Work ' + (i + 1), subtaskIds: x }));
       rows = groups.length ? C.groupEstimates(d.subtasks, groups, S.settings.calibration) : [];
       note = h('p', { class: 'muted small' }, rows.length ? 'Starting point only. Review for independent delivery scope before using.' : 'No automatic grouping fits. Review the scope manually.');
-    } else {
-      rows = [];
-      note = h('p', { class: 'muted small' }, r.util ? 'Within available capacity: no split suggested.' : 'Set available capacity to evaluate splitting.');
     }
     return h('div', null, h('h3', null, 'Suggested split'),
-      rows.length ? h('table', { class: 'split-table', 'aria-label': 'Suggested split' }, h('tbody', null, rows.map((g) => h('tr', null, h('td', null, h('strong', null, g.title)), h('td', { class: 'mono' }, C.fmt(g.ts) + ' ' + a), h('td', { class: 'mono' }, spLabel(g)))))) : null,
+      rows.length ? h('table', { class: 'split-table', 'aria-label': 'Suggested split' }, h('tbody', null, rows.map((g) => h('tr', null, h('td', null, h('strong', null, g.title)), h('td', { class: 'mono' }, val(g.ts)), h('td', { class: 'mono' }, spLabel(g)))))) : null,
       note,
-      h('button', { class: 'btn small', type: 'button', style: 'margin-top:8px', onclick: openSplitEditor }, r.split ? 'Open split editor' : r.exceeds ? 'Review in split editor' : 'Create a split manually'));
+      h('button', { class: 'btn small', type: 'button', style: 'margin-top:8px', onclick: openSplitEditor }, r.split ? 'Open split editor' : 'Review in split editor'));
   }
 
   function spLabel(g) {
@@ -575,17 +547,16 @@
     wrap.append(
       sec(1, 'Jira context', h('p', null, h('strong', null, t.key), ' · ', t.title), h('p', { class: 'muted' }, 'Type ' + (t.type || 'n/a') + ' · ' + (t.assignee || 'Unassigned') + ' · Official Jira SP: ' + (t.officialSP != null ? t.officialSP : 'not set')), chipSource(t.source)),
       sec(2, 'Original sizing framework', h('p', null, s.framework.name + ': ' + s.framework.measurement + ' (' + a + '), ' + s.framework.refs.length + ' reference tasks. ' + s.framework.refs.slice(0, 4).map((x) => x.task + ' = ' + x.values.join('/')).join('; ') + '…'), h('p', { class: 'muted small' }, 'Full list: “View sizing framework”.')),
-      sec(3, 'Historical capacity baseline', baselineCards(), h('div', { class: 'formula-line' }, s.capacity.historicalSubtasks + ' subtasks × ' + s.capacity.avgTS + ' ' + a + ' = ' + C.fmt(r.baseline) + ' ' + a + ' / sprint'), h('p', { class: 'muted small', style: 'margin-top:6px' }, 'Historical reference, not a fixed delivery target.' + (s.capacity.evidence ? ' Evidence: ' + s.capacity.evidence : ''))),
+      sec(3, 'Historical capacity baseline', baselineCards(false), h('div', { class: 'formula-line' }, s.capacity.historicalSubtasks + ' subtasks × ' + s.capacity.avgTS + ' ' + U(s.capacity.avgTS) + ' = ' + C.fmt(r.baseline) + ' ' + U(r.baseline) + ' / sprint'), h('p', { class: 'muted small', style: 'margin-top:6px' }, 'Historical reference, not a fixed delivery target.' + (s.capacity.evidence ? ' Evidence: ' + s.capacity.evidence : ''))),
       sec(4, 'Subtask assessment and reasoning', h('div', { class: 'table-wrap' }, h('table', null, h('thead', null, h('tr', null, h('th', null, 'Subtask'), h('th', null, 'Origin'), h('th', null, 'Reference'), h('th', null, a), h('th', null, 'Notes'))),
-        h('tbody', null, d.subtasks.map((st) => h('tr', null, h('td', null, st.title || '(untitled)'), h('td', null, st.source === 'jira' ? 'Jira ' + st.key : 'Proposed'), h('td', null, st.refId === C.CUSTOM_REF ? 'Custom assessment' : ((s.framework.refs.find((x) => x.id === st.refId) || {}).task || '—')), h('td', { class: 'mono' }, C.toTS(st.ts) === null ? 'Unassessed' : st.ts), h('td', null, [st.notes, st.override ? 'Override: ' + st.override : ''].filter(Boolean).join(' · ')))))))),
-      sec(5, 'Total ' + s.framework.measurement, h('p', { class: 'mono' }, d.subtasks.filter((x) => C.toTS(x.ts) !== null).map((x) => x.ts).join(' + ') + ' = ' + C.fmt(r.ts.total) + ' ' + a), r.ts.unassessed ? h('p', { class: 'muted small' }, r.ts.unassessed + ' unassessed subtask(s) are not counted.') : null),
-      sec(6, 'Story Point calibration', h('p', null, cal.refTS + ' ' + a + ' ≈ ' + cal.refSP + ' SP · ' + (r.calibrationStatus === 'calibrated' ? 'calibrated against team reference stories' : 'initial assumption, not yet calibrated'))),
-      sec(7, 'Raw and normalized Story Points', h('p', { class: 'mono' }, r.raw === null ? 'n/a' : C.fmt(r.ts.total) + ' × (' + cal.refSP + ' / ' + cal.refTS + ') = ' + C.fmt(r.raw)), h('p', null, 'Nearest on scale ' + C.cleanScale(cal.scale).join(', ') + ': ', h('strong', null, r.suggested == null ? 'n/a' : r.suggested + ' SP'), r.sp.overridden ? ' · your override: ' + r.sp.value + ' SP (' + d.spOverride.reason + ')' : '')),
-      sec(8, 'Available sprint capacity', h('p', { class: 'mono' }, C.fmt(r.capacity.base) + ' − ' + C.fmt(r.capacity.minus) + ' = ' + C.fmt(r.capacity.available) + ' ' + a), h('p', null, r.util ? C.fmt(r.ts.total) + ' / ' + C.fmt(r.capacity.available) + ' = ' + r.util.percent + '% (' + C.fmt(r.util.ratio) + ' sprint-capacity equivalents, not a delivery date)' : 'Utilization unavailable: no available capacity.')),
-      sec(9, 'Suggested Story / Work splitting', r.split ? h('div', null, r.split.groups.map((g) => h('p', null, h('strong', null, g.title), ': ' + C.fmt(g.ts) + ' ' + a + ' → ' + spLabel(g))), h('p', { class: 'muted small' }, r.split.check.ok ? 'Reconciles with the original total. Group SPs are independent re-estimates and need not add up to the parent proposal. Deployability is not asserted unless stated in the split editor.' : 'Split does not reconcile yet.')) : h('p', null, r.exceeds ? 'Capacity is exceeded: review the scope for splitting. No split is defined.' : 'No split needed or defined.')),
-      sec(10, 'Risks, uncertainty and assumptions', h('p', null, 'Assumptions: ' + (d.assumptions || '—')), h('p', null, 'Risks: ' + (d.risks || '—')), h('p', null, 'Dependencies: ' + (d.dependencies || '—'))),
-      sec(11, 'Official versus proposed Story Points', h('p', null, 'Official (Jira): ' + (t.officialSP != null ? t.officialSP : 'not set') + ' · Calculated suggestion: ' + (r.suggested ?? 'n/a') + ' · Proposed: ' + (r.sp.value ?? 'n/a') + '. Only the team-agreed value from Planning Poker is official.')),
-      sec(12, 'Team reference Stories', cal.refStories.length ? h('ul', { class: 'plain' }, cal.refStories.map((x) => h('li', null, x.key + ': ' + x.ts + ' ' + a + ' → ' + x.sp + ' SP' + (x.note ? ' · ' + x.note : '')))) : h('p', { class: 'muted' }, 'None recorded: the baseline is an assumption.')));
+        h('tbody', null, d.subtasks.map((st) => h('tr', null, h('td', null, st.title || '(untitled)'), h('td', null, st.source === 'jira' ? 'Jira ' + st.key : 'Proposed'), h('td', null, st.refId === C.CUSTOM_REF ? 'Custom assessment' : ((s.framework.refs.find((x) => x.id === st.refId) || {}).task || '—')), h('td', { class: 'mono' }, C.toTS(st.ts) === null ? 'Unassessed' : st.ts), h('td', null, st.notes || ''))))))),
+      sec(5, 'Total ' + s.framework.measurement, h('p', { class: 'mono' }, d.subtasks.filter((x) => C.toTS(x.ts) !== null).map((x) => x.ts).join(' + ') + ' = ' + C.fmt(r.ts.total) + ' ' + U(r.ts.total)), r.ts.unassessed ? h('p', { class: 'muted small' }, r.ts.unassessed + ' unassessed subtask(s) are not counted.') : null),
+      sec(6, 'Story Point calibration', h('p', null, cal.refTS + ' ' + U(cal.refTS) + ' ≈ ' + cal.refSP + ' SP · ' + (r.calibrationStatus === 'calibrated' ? 'calibrated against team reference stories' : 'initial assumption, not yet calibrated'))),
+      sec(7, 'Raw and normalized Story Points', h('p', { class: 'mono' }, r.raw === null ? 'n/a' : C.fmt(r.ts.total) + ' × (' + cal.refSP + ' / ' + cal.refTS + ') = ' + C.fmt(r.raw)), h('p', null, 'Nearest on scale ' + C.cleanScale(cal.scale).join(', ') + ': ', h('strong', null, r.suggested == null ? 'n/a' : r.suggested + ' SP'), r.sp.overridden ? ' · your choice: ' + r.sp.value + ' SP' : '')),
+      sec(8, 'Available sprint capacity', h('p', { class: 'mono' }, r.capacity.minus > 0 ? C.fmt(r.capacity.base) + ' − ' + C.fmt(r.capacity.minus) + ' = ' + C.fmt(r.capacity.available) + ' ' + U(r.capacity.available) : C.fmt(r.capacity.available) + ' ' + U(r.capacity.available)), h('p', null, r.util ? C.fmt(r.ts.total) + ' / ' + C.fmt(r.capacity.available) + ' = ' + r.util.percent + '% (not a delivery date)' : 'Utilization unavailable: no available capacity.')),
+      sec(9, 'Suggested Story / Work splitting', r.split ? h('div', null, r.split.groups.map((g) => h('p', null, h('strong', null, g.title), ': ' + C.fmt(g.ts) + ' ' + U(g.ts) + ' → ' + spLabel(g))), h('p', { class: 'muted small' }, r.split.check.ok ? 'Reconciles with the original total. Group SPs are independent re-estimates and need not add up to the parent proposal. Deployability is not asserted unless stated in the split editor.' : 'Split does not reconcile yet.')) : h('p', null, r.exceeds ? 'Capacity is exceeded: review the scope for splitting. No split is defined.' : 'No split needed or defined.')),
+      sec(10, 'Official versus proposed Story Points', h('p', null, 'Official (Jira): ' + (t.officialSP != null ? t.officialSP : 'not set') + ' · Calculated suggestion: ' + (r.suggested ?? 'n/a') + ' · Proposed: ' + (r.sp.value ?? 'n/a') + '. Only the team-agreed value from Planning Poker is official.')),
+      sec(11, 'Team reference Stories', cal.refStories.length ? h('ul', { class: 'plain' }, cal.refStories.map((x) => h('li', null, x.key + ': ' + x.ts + ' ' + U(x.ts) + ' → ' + x.sp + ' SP' + (x.note ? ' · ' + x.note : '')))) : h('p', { class: 'muted' }, 'None recorded: the baseline is an assumption.')));
     return wrap;
   }
 
@@ -692,13 +663,13 @@
       const assessed = d.subtasks.filter((s) => C.toTS(s.ts) !== null);
       const byId = new Map(d.subtasks.map((s) => [s.id, s]));
       const move = (id, to) => { d.groups = C.moveSubtask(d.groups, id, to || null); saveDraft(); updateDerived(); paint(); };
-      const chip = (st) => h('div', { class: 'sub-chip' }, h('span', null, st.title || '(untitled)', ' · ', h('strong', { class: 'mono' }, st.ts + ' ' + a)),
+      const chip = (st) => h('div', { class: 'sub-chip' }, h('span', null, st.title || '(untitled)', ' · ', h('strong', { class: 'mono' }, st.ts + ' ' + U(st.ts))),
         h('select', { 'aria-label': 'Move ' + (st.title || 'subtask') + ' to', onchange: (e) => move(st.id, e.target.value) },
           h('option', { value: '', selected: !d.groups.some((g) => g.subtaskIds.includes(st.id)) }, 'Unassigned'), ...d.groups.map((g) => h('option', { value: g.id, selected: g.subtaskIds.includes(st.id) }, g.title || 'Untitled group'))));
       body.append(
         h('p', { class: 'muted', style: 'margin-bottom:10px' }, 'Split by independently verifiable deliverables, not by arithmetic. Group story points are independent re-estimates; they are not added to the parent proposal. Nothing is created in Jira.'),
-        h('div', { class: 'banner ' + (check.ok ? '' : 'warn'), role: 'status' }, h('span', null, d.groups.length ? (check.ok ? '✓ Group totals reconcile: ' + C.fmt(check.groupSum) + ' of ' + C.fmt(check.original) + ' ' + a
-          : '⚠ ' + C.fmt(check.groupSum) + ' of ' + C.fmt(check.original) + ' ' + a + ' assigned.' + (check.unassigned.length ? ' Unassigned: ' + check.unassigned.map((i) => (byId.get(i) || {}).title || i).join(', ') + '.' : '') + (check.duplicates.length ? ' Duplicate subtasks found.' : '')) : 'No groups yet.')),
+        h('div', { class: 'banner ' + (check.ok ? '' : 'warn'), role: 'status' }, h('span', null, d.groups.length ? (check.ok ? '✓ Group totals reconcile: ' + C.fmt(check.groupSum) + ' of ' + C.fmt(check.original) + ' ' + U(check.original)
+          : '⚠ ' + C.fmt(check.groupSum) + ' of ' + C.fmt(check.original) + ' ' + U(check.original) + ' assigned.' + (check.unassigned.length ? ' Unassigned: ' + check.unassigned.map((i) => (byId.get(i) || {}).title || i).join(', ') + '.' : '') + (check.duplicates.length ? ' Duplicate subtasks found.' : '')) : 'No groups yet.')),
         h('div', { class: 'row-actions', style: 'margin:0 0 12px' },
           h('button', { class: 'btn small', type: 'button', disabled: !assessed.length, onclick: () => {
             if (d.groups.length && !confirmReplace) { confirmReplace = true; toast('Press again to replace the current groups.', 'warn'); setTimeout(() => { confirmReplace = false; }, 4000); return; }
@@ -712,11 +683,10 @@
       const est = r.split ? r.split.groups : [];
       d.groups.forEach((g, i) => {
         const e = est[i], gt = C.groupTotals(d.subtasks, g);
-        const ov = g.spOverride || { value: '', reason: '' };
-        const missing = ov.value !== '' && Number(ov.value) > 0 && !String(ov.reason || '').trim();
+        const ov = g.spOverride || { value: '' };
         body.append(h('div', { class: 'group-card' },
           h('div', { class: 'card-head' }, h('input', { type: 'text', value: g.title, 'aria-label': 'Group title', style: 'max-width:320px', oninput: (ev) => { g.title = ev.target.value; saveDraft(); updateDerived(); } }),
-            h('div', null, h('span', { class: 'chip' }, C.fmt(gt.total) + ' ' + a), ' ', h('span', { class: 'chip live' }, e ? spLabel(e) : 'n/a'), ' ',
+            h('div', null, h('span', { class: 'chip' }, val(gt.total)), ' ', h('span', { class: 'chip live' }, e ? spLabel(e) : 'n/a'), ' ',
               h('button', { class: 'btn small danger', type: 'button', onclick: () => { d.groups = d.groups.filter((x) => x.id !== g.id); saveDraft(); updateDerived(); paint(); } }, 'Remove group'))),
           h('div', { class: 'two' },
             field('Acceptance criteria for this group', h('textarea', { id: 'ga-' + g.id, oninput: (ev) => { g.acceptance = ev.target.value; saveDraft(); } }, g.acceptance), 'ga-' + g.id),
@@ -724,8 +694,7 @@
           h('div', { class: 'grid3' },
             field('Deployability', h('select', { id: 'gp-' + g.id, onchange: (ev) => { g.deployable = ev.target.value; saveDraft(); paint(); } }, optionList([{ value: 'unknown', label: 'Not assessed' }, { value: 'yes', label: 'Independently deployable' }, { value: 'no', label: 'Not independently deployable' }], g.deployable)), 'gp-' + g.id),
             field('Override group SP', h('select', { id: 'go-' + g.id, onchange: (ev) => { g.spOverride = ev.target.value ? { value: Number(ev.target.value), reason: ov.reason || '' } : null; saveDraft(); updateDerived(); paint(); } },
-              h('option', { value: '' }, 'Use suggestion'), ...C.cleanScale(S.settings.calibration.scale).map((v) => h('option', { value: v, selected: Number(ov.value) === v }, v + ' SP'))), 'go-' + g.id),
-            Number(ov.value) > 0 ? field('Override reason (required)', h('input', { type: 'text', id: 'gr-' + g.id, class: missing ? 'invalid' : '', value: ov.reason || '', oninput: (ev) => { g.spOverride.reason = ev.target.value; ev.target.className = ev.target.value.trim() ? '' : 'invalid'; saveDraft(); updateDerived(); } }), 'gr-' + g.id) : null),
+              h('option', { value: '' }, 'Use suggestion'), ...C.cleanScale(S.settings.calibration.scale).map((v) => h('option', { value: v, selected: Number(ov.value) === v }, v + ' SP'))), 'go-' + g.id)),
           g.deployable === 'no' ? h('p', { class: 'muted small' }, 'Ships only together with its dependencies. Do not plan a standalone production release.') : g.deployable === 'unknown' ? h('p', { class: 'muted small' }, 'Deployability is not asserted. Confirm dependencies before claiming a production release.') : null,
           h('div', { class: 'lbl', style: 'margin-top:6px' }, 'Subtasks'), g.subtaskIds.length ? g.subtaskIds.map((id) => byId.get(id)).filter(Boolean).map(chip) : h('p', { class: 'muted small' }, 'No subtasks in this group.')));
       });
@@ -754,7 +723,7 @@
       h('div', { class: 'grid3' },
         labeledInput('Framework name', { type: 'text', value: fw.name, oninput: (e) => { fw.name = e.target.value; save(); } }),
         labeledInput('Measurement name', { type: 'text', value: fw.measurement, oninput: (e) => { fw.measurement = e.target.value; save(); } }),
-        labeledInput('Abbreviation', { type: 'text', value: fw.abbr, maxlength: '6', oninput: (e) => { fw.abbr = e.target.value.trim() || 'TS'; save(); } })));
+        labeledInput('Abbreviation', { type: 'text', value: fw.abbr, maxlength: '6', oninput: (e) => { fw.abbr = e.target.value.trim() || 'Coin'; save(); } })));
     const tbody = h('tbody');
     const paintRefs = () => {
       clear(tbody);
@@ -774,19 +743,18 @@
     const resetBtn = h('button', { class: 'btn danger', type: 'button', onclick: () => {
       if (!confirmReset) { confirmReset = true; resetBtn.textContent = 'Confirm reset to original framework'; setTimeout(() => { confirmReset = false; resetBtn.textContent = 'Reset to original framework'; }, 4000); return; }
       s.framework = C.defaultFramework(); save(); renderMain(); toast('Framework reset to the original reference tasks', 'ok'); } }, 'Reset to original framework');
-    fwCard.append(h('div', { class: 'table-wrap' }, h('table', null, h('thead', null, h('tr', null, h('th', null, 'Reference task'), h('th', null, 'Complexity'), h('th', null, 'Amount of work'), h('th', null, 'Allowed ' + fw.abbr), h('th', null, ''))), tbody)), err,
+    fwCard.append(h('div', { class: 'table-wrap' }, h('table', null, h('thead', null, h('tr', null, h('th', null, 'Reference task'), h('th', null, 'Complexity'), h('th', null, 'Amount of work'), h('th', null, lab('Allowed ' + C.unitLabel(fw.abbr, 2))), h('th', null, ''))), tbody)), err,
       h('div', { class: 'row-actions' }, h('button', { class: 'btn', type: 'button', onclick: () => { fw.refs.push({ id: 'ref-' + uid(), task: 'New reference task', complexity: '', work: '', values: [1] }); save(); paintRefs(); } }, '+ Add reference'), resetBtn));
 
     const cap = s.capacity;
     const derived = h('strong', { class: 'mono' });
-    const paintDerived = () => { derived.textContent = cap.historicalSubtasks + ' × ' + cap.avgTS + ' = ' + C.fmt(C.baselineCapacity(cap)) + ' ' + fw.abbr + ' per developer per sprint'; };
+    const paintDerived = () => { derived.textContent = cap.historicalSubtasks + ' × ' + cap.avgTS + ' = ' + C.fmt(C.baselineCapacity(cap)) + ' ' + C.unitLabel(fw.abbr, C.baselineCapacity(cap)) + ' per developer per sprint'; };
     paintDerived();
     const capCard = h('section', { class: 'card', 'aria-labelledby': 'sec-cap' }, h('h2', { id: 'sec-cap' }, 'Capacity baseline'),
       h('p', { class: 'muted' }, 'Initial historical delivery reference from previous FE delivery, not an individual productivity target or a verified company-wide standard.'),
       h('div', { class: 'grid3' },
         labeledInput('Historical completed subtasks per sprint', { type: 'number', min: '0', step: '1', value: cap.historicalSubtasks, oninput: (e) => { cap.historicalSubtasks = Number(e.target.value) || 0; paintDerived(); save(); } }),
-        labeledInput('Average ' + fw.abbr + ' per subtask', { type: 'number', min: '0', step: '0.5', value: cap.avgTS, oninput: (e) => { cap.avgTS = Number(e.target.value) || 0; paintDerived(); save(); } }),
-        labeledInput('Available capacity override (' + fw.abbr + ', optional)', { type: 'number', min: '0', step: '1', value: cap.override === null ? '' : cap.override, placeholder: 'Use baseline', oninput: (e) => { cap.override = e.target.value === '' ? null : Number(e.target.value); save(); } })),
+        labeledInput(lab('Average ' + fw.abbr + ' per subtask'), { type: 'number', min: '0', step: '0.5', value: cap.avgTS, oninput: (e) => { cap.avgTS = Number(e.target.value) || 0; paintDerived(); save(); } })),
       h('p', null, 'Derived historical baseline: ', derived),
       field('Baseline evidence / explanation', h('textarea', { id: 'cap-ev', placeholder: 'Where does this baseline come from?', oninput: (e) => { cap.evidence = e.target.value; save(); } }), 'cap-ev'));
     capCard.querySelector('#cap-ev').value = cap.evidence;
@@ -811,15 +779,15 @@
     paintStories();
     const scaleErr = h('p', { class: 'err', role: 'alert' });
     const calCard = h('section', { class: 'card', 'aria-labelledby': 'sec-cal' }, h('h2', { id: 'sec-cal' }, 'Story Point calibration'),
-      h('p', { class: 'muted' }, 'Independent from historical capacity. The default ' + cal.refTS + ' ' + fw.abbr + ' ≈ ' + cal.refSP + ' SP is an assumption until validated against team reference Stories.'),
+      h('p', { class: 'muted' }, 'Independent from historical capacity. The default ' + cal.refTS + ' ' + C.unitLabel(fw.abbr, cal.refTS) + ' ≈ ' + cal.refSP + ' SP is an assumption until validated against team reference Stories.'),
       h('div', { class: 'grid3' },
-        labeledInput('Reference ' + fw.abbr, { type: 'number', min: '1', step: '1', value: cal.refTS, oninput: (e) => { cal.refTS = Number(e.target.value) || 0; save(); } }),
+        labeledInput(lab('Reference ' + C.unitLabel(fw.abbr, 2)), { type: 'number', min: '1', step: '1', value: cal.refTS, oninput: (e) => { cal.refTS = Number(e.target.value) || 0; save(); } }),
         labeledInput('Reference Story Points', { type: 'number', min: '1', step: '1', value: cal.refSP, oninput: (e) => { cal.refSP = Number(e.target.value) || 0; save(); } }),
         field('Calibration status', h('select', { id: 'cal-status', onchange: (e) => { cal.status = e.target.value; save(); } }, optionList([{ value: 'assumed', label: 'Assumed' }, { value: 'calibrated', label: 'Calibrated against team references' }], cal.status)), 'cal-status')),
       labeledInput('Story Point scale (comma separated)', { type: 'text', value: cal.scale.join(', '), oninput: (e) => { const p = e.target.value.split(/[ ,]+/).map(Number).filter((n) => Number.isFinite(n) && n > 0); if (p.length) { cal.scale = C.cleanScale(p); e.target.className = ''; scaleErr.textContent = ''; save(); } else { e.target.className = 'invalid'; scaleErr.textContent = 'Enter at least one positive number. The previous scale is kept.'; } } }), scaleErr,
       h('p', { class: 'muted small' }, 'Calibrated status needs at least one reference story below. Marking it calibrated without any keeps it shown as assumed.'),
       h('h3', { style: 'margin-top:10px' }, 'Team reference Stories'),
-      h('div', { class: 'table-wrap' }, h('table', null, h('thead', null, h('tr', null, h('th', null, 'Jira key'), h('th', null, fw.abbr), h('th', null, 'Agreed SP'), h('th', null, 'Calc. suggests'), h('th', null, 'Calibration notes'), h('th', null, ''))), refBody)),
+      h('div', { class: 'table-wrap' }, h('table', null, h('thead', null, h('tr', null, h('th', null, 'Jira key'), h('th', null, lab(C.unitLabel(fw.abbr, 2))), h('th', null, 'Agreed SP'), h('th', null, 'Calc. suggests'), h('th', null, 'Calibration notes'), h('th', null, ''))), refBody)),
       h('div', { class: 'row-actions' }, h('button', { class: 'btn', type: 'button', onclick: () => { cal.refStories.push({ key: '', ts: '', sp: '', note: '' }); save(); paintStories(); } }, '+ Add reference story')));
 
     const j = s.jira;
@@ -854,6 +822,9 @@
         const saved = await store.read('settings');
         if (saved && saved.settings) S.settings = Store.normalizeSettings(saved.settings);
       } catch (e) { toast('Saved settings could not be loaded. Using defaults.', 'warn'); }
+    }
+    if (kind !== 'none') {
+      try { const ui = await store.read('ui'); S.navCollapsed = !!(ui && ui.navCollapsed === true); paintNav(); } catch (e) { S.navCollapsed = false; }
     }
     S.settingsLoaded = true;
     loadDemo();

@@ -28,7 +28,7 @@ test('framework: all 20 original reference tasks and values preserved', () => {
   assert.deepEqual(byTask['Upgrade library version'], [5, 8, 13]);
   assert.deepEqual(byTask['Refactor large frontend code'], [8, 13]);
   assert.equal(fw.measurement, 'Technical Size');
-  assert.equal(fw.abbr, 'TS');
+  assert.equal(fw.abbr, 'Coin');
 });
 
 test('framework: renaming terminology leaves numeric values untouched', () => {
@@ -39,17 +39,22 @@ test('framework: renaming terminology leaves numeric values untouched', () => {
   assert.equal(C.compute(b, { subtasks: sample() }).suggested, 5);
 });
 
-test('custom assessment counts and needs no reference values', () => {
+test('custom assessment keeps any positive TS and counts it', () => {
   const fw = C.defaultFramework();
-  const s = { refId: C.CUSTOM_REF, ts: 5 };
-  assert.equal(C.needsOverrideReason(fw, s), false);
-  assert.equal(C.totalTS([s]).total, 5);
+  assert.equal(C.reconcileTS(fw, C.CUSTOM_REF, 5), 5);
+  assert.equal(C.reconcileTS(fw, C.CUSTOM_REF, 'x'), null);
+  assert.equal(C.totalTS([{ refId: C.CUSTOM_REF, ts: 5 }]).total, 5);
 });
 
-test('TS outside the reference allowed values requires a justification', () => {
+test('reference change: one allowed value is auto-selected, several keep only a compatible TS', () => {
   const fw = C.defaultFramework();
-  assert.equal(C.needsOverrideReason(fw, { refId: 'ref-1', ts: 3 }), true);
-  assert.equal(C.needsOverrideReason(fw, { refId: 'ref-1', ts: 1 }), false);
+  assert.equal(C.reconcileTS(fw, 'ref-1', null), 1);
+  assert.equal(C.reconcileTS(fw, 'ref-1', 3), 1);
+  assert.equal(C.reconcileTS(fw, 'ref-14', 5), 5);
+  assert.equal(C.reconcileTS(fw, 'ref-14', 2), null);
+  assert.equal(C.reconcileTS(fw, 'ref-14', null), null);
+  assert.equal(C.reconcileTS(fw, '', 3), null);
+  assert.equal(C.reconcileTS(fw, 'nope', 3), null);
   assert.deepEqual(C.allowedValues(fw, 'ref-20'), [5, 8, 13]);
   assert.deepEqual(C.allowedValues(fw, 'nope'), []);
 });
@@ -105,9 +110,11 @@ test('Story Points: invalid reference or empty total gives n/a, never NaN', () =
   assert.equal(C.compute(C.defaultSettings(), { subtasks: [] }).suggested, null);
 });
 
-test('Story Points: override needs a reason, otherwise the suggestion stands', () => {
+test('Story Points: a chosen value differing from the suggestion applies without a reason', () => {
   assert.deepEqual(C.effectiveSP(5, { value: 8, reason: 'unknown build risk' }), { value: 8, overridden: true });
-  assert.deepEqual(C.effectiveSP(5, { value: 8, reason: '  ' }), { value: 5, overridden: false });
+  assert.deepEqual(C.effectiveSP(5, { value: 8, reason: '  ' }), { value: 8, overridden: true });
+  assert.deepEqual(C.effectiveSP(5, { value: 8 }), { value: 8, overridden: true });
+  assert.deepEqual(C.effectiveSP(5, { value: 5 }), { value: 5, overridden: false });
   assert.deepEqual(C.effectiveSP(5, { value: 'x', reason: 'r' }), { value: 5, overridden: false });
   assert.deepEqual(C.effectiveSP(5, undefined), { value: 5, overridden: false });
 });
@@ -280,4 +287,58 @@ test('capacity: an explicit override of 0 means zero capacity, blank means use b
 test('split: moving to an unknown group changes nothing', () => {
   const g = groups15_13();
   assert.deepEqual(C.moveSubtask(g, 's0', 'missing'), g);
+});
+
+test('report and explain text: no reason, equivalents, adjustments or assumptions section', () => {
+  const s = C.defaultSettings();
+  const t = { key: 'DEMO-1', title: 'Demo', source: 'demo', officialSP: null };
+  const d = { subtasks: sample(), spOverride: { value: 8, reason: 'old reason' }, capacityAdjust: { leave: 0, other: 0, meetings: 0, incidents: 0 }, assumptions: 'A', risks: 'R', dependencies: 'D' };
+  const all = [C.reportMarkdown(s, d, t), C.explainMarkdown(s, d, t), C.planningPoker(s, d, t), C.calcLines(s, d, C.compute(s, d)).join('\n')].join('\n');
+  assert.match(all, /User-selected proposed SP: 8/);
+  assert.doesNotMatch(all, /old reason|reason|equivalents|adjustment|Risks, uncertainty/i);
+});
+
+test('legacy non-zero adjustments still reduce capacity and are named only when active', () => {
+  const s = C.defaultSettings();
+  const d = { subtasks: sample(), capacityAdjust: { leave: 3, other: 0, meetings: 0, incidents: 0 } };
+  assert.equal(C.compute(s, d).capacity.available, 12);
+  assert.match(C.calcLines(s, d, C.compute(s, d)).join('\n'), /adjustments 3/);
+});
+
+test('draft capacity override replaces the baseline, blank falls back, zero means zero', () => {
+  const s = C.defaultSettings();
+  assert.equal(C.compute(s, { subtasks: sample(), capacityOverride: 28 }).util.percent, 100);
+  assert.equal(C.compute(s, { subtasks: sample(), capacityOverride: null }).util.percent, 187);
+  assert.equal(C.compute(s, { subtasks: sample(), capacityOverride: 0 }).util, null);
+});
+
+test('partial estimation flags unassessed subtasks and the text never claims a capacity fit', () => {
+  const s = C.defaultSettings();
+  const draft = { subtasks: [{ id: 'a', refId: C.CUSTOM_REF, ts: 3 }, { id: 'b', refId: '', ts: null }] };
+  const r = C.compute(s, draft);
+  assert.equal(r.partial, true);
+  assert.equal(C.compute(s, { subtasks: [draft.subtasks[0]] }).partial, false);
+  assert.match(C.calcLines(s, draft, r).join('\n'), /Partial estimation/);
+  assert.doesNotMatch(C.explainMarkdown(s, draft, null), /Fits available capacity/);
+  assert.match(C.explainMarkdown(s, draft, null), /Partial estimation/);
+});
+
+test('unitLabel pluralizes word units longer than 3 letters and leaves short units alone', () => {
+  assert.equal(C.unitLabel('Coin', 1), 'Coin');
+  assert.equal(C.unitLabel('Coin', 3), 'Coins');
+  assert.equal(C.unitLabel('Coin', 0), 'Coins');
+  assert.equal(C.unitLabel('Coin', 1.5), 'Coins');
+  assert.equal(C.unitLabel('EU', 3), 'EU');
+  assert.equal(C.unitLabel('TS', 3), 'TS');
+  assert.equal(C.unitLabel('Unit', 2), 'Units');
+});
+
+test('text outputs say Coins with no icon or emoji and numbers are unchanged', () => {
+  const s = C.defaultSettings();
+  const t = { key: 'DEMO-1', title: 'Demo', source: 'demo', officialSP: null };
+  const d = { subtasks: sample() };
+  const all = [C.reportMarkdown(s, d, t), C.explainMarkdown(s, d, t), C.planningPoker(s, d, t), C.frameworkMarkdown(s.framework)].join('\n');
+  assert.match(all, /28 Coins/);
+  assert.match(all, /28 × \(3 \/ 15\) = 5\.6/);
+  assert.doesNotMatch(all, /\bTS\b|<svg|🪙/);
 });
