@@ -30,6 +30,9 @@
       collection(p) { return { doc(id) { return { async get() { const v = mem[p + '/' + id]; return { exists: !!v, id, data: () => v }; }, async set(d) { mem[p + '/' + id] = JSON.parse(JSON.stringify(d)); }, async delete() { delete mem[p + '/' + id]; } }; }, async get() { return { docs: Object.keys(mem).filter((k) => k.startsWith(p + '/')).map((k) => ({ id: k.split('/').pop() })) }; } }; },
     },
   };
+  const desktopMode = new URLSearchParams(location.search).get('desktop') || 'none';
+  window.__installRequests = 0;
+  if (desktopMode !== 'none') ns.desktop = { install: { async state() { return desktopMode; }, async request() { window.__installRequests += 1; console.log('desktop.install.request'); } } };
   window.__db = mem;
   window.claude = { use: async (name) => (name in ns ? ns[name] : null) };
 })();
