@@ -24,7 +24,7 @@
     getJiraIssue(input) { return issue(input.issueIdOrKey, 'Synthetic', 'Story', 'Dev One', 'SP1', 2); },
   };
   const ns = {
-    mcp: mode === 'none' ? null : { async callTool(server, tool, input) { calls.push({ server, tool }); const r = data[tool](input); return { payload: JSON.stringify({ data: r }) }; } },
+    mcp: mode === 'none' ? null : { async listTools() { return { servers: [{ server: 'Atlassian MCP', kind: 'mcp', tools: Object.keys(data).map((name) => ({ name })) }, { server: 'page-data', kind: 'artifact', tools: [{ name: 'searchJiraIssuesUsingJql' }] }] }; }, async callTool(server, tool, input) { calls.push({ server, tool }); const r = data[tool](input); return { payload: JSON.stringify({ data: r }) }; } },
     user: { async id() { return 'u_stub'; } },
     db: mode === 'nodb' ? null : {
       collection(p) { return { doc(id) { return { async get() { const v = mem[p + '/' + id]; return { exists: !!v, id, data: () => v }; }, async set(d) { mem[p + '/' + id] = JSON.parse(JSON.stringify(d)); }, async delete() { delete mem[p + '/' + id]; } }; }, async get() { return { docs: Object.keys(mem).filter((k) => k.startsWith(p + '/')).map((k) => ({ id: k.split('/').pop() })) }; } }; },

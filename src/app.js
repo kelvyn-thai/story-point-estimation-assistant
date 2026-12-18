@@ -187,7 +187,7 @@
       if (S.ticketKey && ticket() && !query) { renderMain(); loadLiveSubtasks(ticket()); return; }
     } catch (e) {
       const err = Jira.classify(e);
-      const unavailable = ['no_runtime', 'no_mcp', 'not_connected', 'server_not_connected'].includes(err.code);
+      const unavailable = ['no_runtime', 'no_mcp', 'not_connected', 'server_not_connected', 'server_renamed'].includes(err.code);
       S.jira = { status: 'error', message: unavailable ? 'Jira is not connected in this view. Showing demo data. Use “Import ticket” for a manual or pasted-JSON workflow.' : 'Jira request failed: ' + err.message };
       if (!S.tickets.length) loadDemo();
     }
