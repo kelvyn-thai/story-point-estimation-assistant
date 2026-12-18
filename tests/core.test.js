@@ -342,3 +342,50 @@ test('text outputs say Coins with no icon or emoji and numbers are unchanged', (
   assert.match(all, /28 × \(3 \/ 15\) = 5\.6/);
   assert.doesNotMatch(all, /\bTS\b|<svg|🪙/);
 });
+
+test('reconcileDraft: framework edits update loaded subtasks; invalid values become unassessed, not zero', () => {
+  const mk = () => ({ subtasks: [
+    { id: 'a', refId: 'ref-14', ts: 5 },
+    { id: 'b', refId: 'ref-14', ts: 5 },
+    { id: 'c', refId: 'ref-1', ts: 1 },
+    { id: 'd', refId: C.CUSTOM_REF, ts: 4 },
+  ] });
+  const fw = C.defaultFramework();
+  const d = mk();
+  assert.equal(C.reconcileDraft(fw, d), false);
+  assert.equal(C.totalTS(d.subtasks).total, 15);
+
+  fw.refs.find((r) => r.id === 'ref-14').values = [3];
+  assert.equal(C.reconcileDraft(fw, d), true);
+  assert.deepEqual(d.subtasks.map((s) => s.ts), [3, 3, 1, 4]);
+
+  const e = mk();
+  fw.refs.find((r) => r.id === 'ref-14').values = [2, 8];
+  C.reconcileDraft(fw, e);
+  assert.deepEqual(e.subtasks.map((s) => s.ts), [null, null, 1, 4]);
+  assert.equal(C.totalTS(e.subtasks).unassessed, 2);
+
+  const f = mk();
+  fw.refs = fw.refs.filter((r) => r.id !== 'ref-14');
+  assert.equal(C.reconcileDraft(fw, f), true);
+  assert.deepEqual(f.subtasks.map((s) => s.ts), [null, null, 1, 4]);
+
+  const g = mk();
+  g.subtasks[0].ts = 2;
+  assert.equal(C.reconcileDraft(C.defaultFramework(), g), true);
+  assert.equal(g.subtasks[0].ts, null);
+});
+
+test('report section 9: partial estimate under capacity does not claim no split is needed', () => {
+  const s = C.defaultSettings();
+  const d = { subtasks: [1, 1, 1].map((t, i) => ({ id: 'p' + i, title: 'P' + i, ts: t })).concat([{ id: 'u', title: 'Unknown', ts: null }]) };
+  const t = { key: 'DEMO-1', title: 'Demo', source: 'demo', officialSP: null };
+  const r = C.compute(s, d);
+  assert.equal(r.partial, true);
+  assert.equal(r.exceeds, false);
+  const sec = C.reportMarkdown(s, d, t).split('## 9. Suggested split')[1].split('## 10.')[0];
+  assert.doesNotMatch(sec, /No split needed/);
+  assert.match(sec, /capacity fit cannot be confirmed until every subtask is assessed/);
+  d.subtasks[3].ts = 1;
+  assert.match(C.reportMarkdown(s, d, t), /No split needed or defined/);
+});

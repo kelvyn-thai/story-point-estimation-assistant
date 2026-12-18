@@ -44,11 +44,15 @@
     store.save('settings', () => ({ v: 1, settings: S.settings }));
   }
 
-  function saveDraft() {
-    const t = ticket();
-    if (!t || !S.drafts[t.key]) return;
-    const key = t.key, d = S.drafts[key];
+  function saveDraft(key) {
+    if (!key) { const t = ticket(); key = t && t.key; }
+    const d = key && S.drafts[key];
+    if (!d) return;
     store.save(draftId(key), () => ({ v: 1, draft: d }));
+  }
+
+  function reconcileLoadedDrafts() {
+    for (const key of Object.keys(S.drafts)) if (C.reconcileDraft(S.settings.framework, S.drafts[key])) saveDraft(key);
   }
 
   function paintStorageChip(el) {
@@ -91,7 +95,7 @@
       if (saved && saved.draft) d = Store.normalizeDraft(saved.draft);
     } catch (e) { d = null; }
     if (!d) d = t.source === 'demo' ? seedDemoDraft(t) : newDraft();
-    d.subtasks.forEach((st) => { st.ts = C.reconcileTS(S.settings.framework, st.refId, st.ts); });
+    C.reconcileDraft(S.settings.framework, d);
     S.drafts[t.key] = d;
   }
 
@@ -106,7 +110,9 @@
         existing.assignee = s.assignee;
         continue;
       }
-      d.subtasks.push(Object.assign({}, s));
+      const copy = Object.assign({}, s);
+      d.subtasks.push(copy);
+      if (copy.key) have.set(copy.key, copy);
       added++;
     }
     return added;
@@ -187,7 +193,7 @@
       if (S.ticketKey && ticket() && !query) { renderMain(); loadLiveSubtasks(ticket()); return; }
     } catch (e) {
       const err = Jira.classify(e);
-      const unavailable = ['no_runtime', 'no_mcp', 'not_connected', 'server_not_connected', 'server_renamed'].includes(err.code);
+      const unavailable = ['no_runtime', 'no_mcp', 'not_connected', 'server_not_connected', 'server_renamed', 'site_not_found'].includes(err.code);
       S.jira = { status: 'error', message: unavailable ? 'Jira is not connected in this view. Showing demo data. Use “Import ticket” for a manual or pasted-JSON workflow.' : 'Jira request failed: ' + err.message };
       if (!S.tickets.length) loadDemo();
     }
@@ -242,7 +248,16 @@
   function renderShell() {
     const app = document.getElementById('app');
     clear(app);
-    const tab = (id, label) => h('button', { role: 'tab', type: 'button', id: 'tab-' + id, title: label, 'aria-label': label, 'aria-selected': S.tab === id ? 'true' : 'false', 'aria-controls': 'panel', onclick: () => { if (S.tab !== id) { S.tab = id; history.replaceState(null, '', '#' + id); renderShell(); } } }, h('span', { class: 'nav-ico', 'aria-hidden': 'true' }, label[0]), h('span', { class: 'nav-label' }, label));
+    const ids = ['estimation', 'settings'];
+    const select = (id, focus) => { if (S.tab === id) return; S.tab = id; history.replaceState(null, '', '#' + id); renderShell(); if (focus) document.getElementById('tab-' + id).focus(); };
+    const onKey = (e) => {
+      const i = ids.indexOf(S.tab);
+      const to = { ArrowDown: ids[(i + 1) % ids.length], ArrowRight: ids[(i + 1) % ids.length], ArrowUp: ids[(i + ids.length - 1) % ids.length], ArrowLeft: ids[(i + ids.length - 1) % ids.length], Home: ids[0], End: ids[ids.length - 1] }[e.key];
+      if (!to) return;
+      e.preventDefault();
+      if (to === S.tab) document.getElementById('tab-' + to).focus(); else select(to, true);
+    };
+    const tab = (id, label) => h('button', { role: 'tab', type: 'button', id: 'tab-' + id, title: label, 'aria-label': label, 'aria-selected': S.tab === id ? 'true' : 'false', tabindex: S.tab === id ? '0' : '-1', 'aria-controls': 'panel', onclick: () => select(id), onkeydown: onKey }, h('span', { class: 'nav-ico', 'aria-hidden': 'true' }, label[0]), h('span', { class: 'nav-label' }, label));
     const toggle = h('button', { class: 'nav-toggle', type: 'button', id: 'nav-toggle', 'aria-controls': 'side-nav', 'aria-expanded': String(!S.navCollapsed), 'aria-label': 'Collapse navigation', title: 'Collapse navigation',
       onclick: () => { S.navCollapsed = !S.navCollapsed; paintNav(); store.save('ui', () => ({ v: 1, navCollapsed: S.navCollapsed })); } }, '«');
     app.append(h('div', { class: 'shell' + (S.navCollapsed ? ' collapsed' : '') },
@@ -281,7 +296,7 @@
     paintStorageChip(storageChip);
     root.append(h('div', { class: 'page-head' },
       h('div', null, h('h1', null, 'Story estimation'), h('p', null, 'Assess technical size before Planning Poker. Story Points here are a proposal; the team decides.')),
-      h('div', { class: 'row-actions' }, chipSource(S.mode), storageChip)));
+      h('div', { class: 'row-actions' }, chipSource((t && t.source) || S.mode), storageChip)));
 
     if (S.jira.status === 'error' || (S.jira.message && S.jira.status !== 'loading')) {
       root.append(h('div', { class: 'banner ' + (S.jira.status === 'error' ? 'warn' : '') , role: 'status' }, h('span', null, S.jira.message),
@@ -583,7 +598,7 @@
       sec(6, 'Story Point calibration', h('p', null, cal.refTS + ' ' + U(cal.refTS) + ' ≈ ' + cal.refSP + ' SP · ' + (r.calibrationStatus === 'calibrated' ? 'calibrated against team reference stories' : 'initial assumption, not yet calibrated'))),
       sec(7, 'Raw and normalized Story Points', h('p', { class: 'mono' }, r.raw === null ? 'n/a' : C.fmt(r.ts.total) + ' × (' + cal.refSP + ' / ' + cal.refTS + ') = ' + C.fmt(r.raw)), h('p', null, 'Nearest on scale ' + C.cleanScale(cal.scale).join(', ') + ': ', h('strong', null, r.suggested == null ? 'n/a' : r.suggested + ' SP'), r.sp.overridden ? ' · your choice: ' + r.sp.value + ' SP' : '')),
       sec(8, 'Available sprint capacity', h('p', { class: 'mono' }, r.capacity.minus > 0 ? C.fmt(r.capacity.base) + ' − ' + C.fmt(r.capacity.minus) + ' = ' + C.fmt(r.capacity.available) + ' ' + U(r.capacity.available) : C.fmt(r.capacity.available) + ' ' + U(r.capacity.available)), h('p', null, r.util ? C.fmt(r.ts.total) + ' / ' + C.fmt(r.capacity.available) + ' = ' + r.util.percent + '% (not a delivery date)' : 'Utilization unavailable: no available capacity.')),
-      sec(9, 'Suggested Story / Work splitting', r.split ? h('div', null, r.split.groups.map((g) => h('p', null, h('strong', null, g.title), ': ' + C.fmt(g.ts) + ' ' + U(g.ts) + ' → ' + spLabel(g))), h('p', { class: 'muted small' }, r.split.check.ok ? 'Reconciles with the original total. Group SPs are independent re-estimates and need not add up to the parent proposal. Deployability is not asserted unless stated in the split editor.' : 'Split does not reconcile yet.')) : h('p', null, r.exceeds ? 'Capacity is exceeded: review the scope for splitting. No split is defined.' : 'No split needed or defined.')),
+      sec(9, 'Suggested Story / Work splitting', r.split ? h('div', null, r.split.groups.map((g) => h('p', null, h('strong', null, g.title), ': ' + C.fmt(g.ts) + ' ' + U(g.ts) + ' → ' + spLabel(g))), h('p', { class: 'muted small' }, r.split.check.ok ? 'Reconciles with the original total. Group SPs are independent re-estimates and need not add up to the parent proposal. Deployability is not asserted unless stated in the split editor.' : 'Split does not reconcile yet.')) : h('p', null, r.exceeds ? 'Capacity is exceeded: review the scope for splitting. No split is defined.' : r.partial ? 'Partial estimation: capacity fit cannot be confirmed until every subtask is assessed. No split is defined.' : 'No split needed or defined.')),
       sec(10, 'Official versus proposed Story Points', h('p', null, 'Official (Jira): ' + (t.officialSP != null ? t.officialSP : 'not set') + ' · Calculated suggestion: ' + (r.suggested ?? 'n/a') + ' · Proposed: ' + (r.sp.value ?? 'n/a') + '. Only the team-agreed value from Planning Poker is official.')),
       sec(11, 'Team reference Stories', cal.refStories.length ? h('ul', { class: 'plain' }, cal.refStories.map((x) => h('li', null, x.key + ': ' + x.ts + ' ' + U(x.ts) + ' → ' + x.sp + ' SP' + (x.note ? ' · ' + x.note : '')))) : h('p', { class: 'muted' }, 'None recorded: the baseline is an assumption.')));
     return wrap;
@@ -757,13 +772,13 @@
     const paintRefs = () => {
       clear(tbody);
       fw.refs.forEach((r) => {
-        const vals = h('input', { type: 'text', value: r.values.join(', '), 'aria-label': 'Allowed values for ' + r.task, oninput: (e) => { const p = C.parseTSValues(e.target.value); if (p.length) { r.values = p; e.target.className = ''; err.textContent = ''; save(); } else { e.target.className = 'invalid'; err.textContent = 'Enter allowed values like “2 or 3”, “1–3” or “5, 8, 13”. The previous values are kept.'; } } });
+        const vals = h('input', { type: 'text', value: r.values.join(', '), 'aria-label': 'Allowed values for ' + r.task, oninput: (e) => { const p = C.parseTSValues(e.target.value); if (p.length) { r.values = p; e.target.className = ''; err.textContent = ''; save(); reconcileLoadedDrafts(); } else { e.target.className = 'invalid'; err.textContent = 'Enter allowed values like “2 or 3”, “1–3” or “5, 8, 13”. The previous values are kept.'; } } });
         tbody.append(h('tr', null,
           h('td', null, h('input', { type: 'text', value: r.task, 'aria-label': 'Reference task', oninput: (e) => { r.task = e.target.value; save(); } })),
           h('td', null, h('input', { type: 'text', value: r.complexity, 'aria-label': 'Complexity', oninput: (e) => { r.complexity = e.target.value; save(); } })),
           h('td', null, h('input', { type: 'text', value: r.work, 'aria-label': 'Amount of work', oninput: (e) => { r.work = e.target.value; save(); } })),
           h('td', null, vals),
-          h('td', null, h('button', { class: 'btn small danger', type: 'button', 'aria-label': 'Remove ' + r.task, onclick: () => { fw.refs = fw.refs.filter((x) => x.id !== r.id); save(); paintRefs(); } }, 'Remove'))));
+          h('td', null, h('button', { class: 'btn small danger', type: 'button', 'aria-label': 'Remove ' + r.task, onclick: () => { fw.refs = fw.refs.filter((x) => x.id !== r.id); save(); reconcileLoadedDrafts(); paintRefs(); } }, 'Remove'))));
       });
     };
     const err = h('p', { class: 'err', role: 'alert' });
@@ -771,7 +786,7 @@
     let confirmReset = false;
     const resetBtn = h('button', { class: 'btn danger', type: 'button', onclick: () => {
       if (!confirmReset) { confirmReset = true; resetBtn.textContent = 'Confirm reset to original framework'; setTimeout(() => { confirmReset = false; resetBtn.textContent = 'Reset to original framework'; }, 4000); return; }
-      s.framework = C.defaultFramework(); save(); renderMain(); toast('Framework reset to the original reference tasks', 'ok'); } }, 'Reset to original framework');
+      s.framework = C.defaultFramework(); save(); reconcileLoadedDrafts(); renderMain(); toast('Framework reset to the original reference tasks', 'ok'); } }, 'Reset to original framework');
     fwCard.append(h('div', { class: 'table-wrap' }, h('table', null, h('thead', null, h('tr', null, h('th', null, 'Reference task'), h('th', null, 'Complexity'), h('th', null, 'Amount of work'), h('th', null, lab('Allowed ' + C.unitLabel(fw.abbr, 2))), h('th', null, ''))), tbody)), err,
       h('div', { class: 'row-actions' }, h('button', { class: 'btn', type: 'button', onclick: () => { fw.refs.push({ id: 'ref-' + uid(), task: 'New reference task', complexity: '', work: '', values: [1] }); save(); paintRefs(); } }, '+ Add reference'), resetBtn));
 
