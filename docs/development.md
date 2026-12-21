@@ -29,7 +29,7 @@ The stub keeps data in memory only; a reload clears it. Jira is only queried whe
 npm test
 ```
 
-Runs `node --test tests/*.test.js`: `core` (calculation, split, exports), `jira` (parsing, client, discovery, `isError`) and `store` (normalization, migration).
+Runs `node --test tests/*.test.js`: `core` (calculation, split, exports), `jira` (parsing, client, discovery, `isError`), `store` (normalization, migration) and `version` (version consistency).
 
 ## Capability gate
 
@@ -42,6 +42,16 @@ Compares the capabilities the code uses with `release/capabilities.json`. It nev
 ## CI
 
 `.github/workflows/ci.yml` runs on pull requests and pushes to `main`: `npm test`, then the capability gate.
+
+## Releasing
+
+`package.json` holds the only hand-edited version. `src/version.js` (what the page shows in Settings) is generated from it.
+
+1. Move the notes in `CHANGELOG.md` under a new `## [x.y.z] - date` heading.
+2. Run `npm version <x.y.z>`. It bumps `package.json`, regenerates and stages `src/version.js` (the `version` script runs `scripts/sync-version.mjs`), commits and creates the `vx.y.z` tag.
+3. Push the commit and tag. If `package.json` already holds the new version (for example it was edited by hand), run `node scripts/sync-version.mjs` and create the tag yourself with `git tag vx.y.z`; no check compares git tags with the version.
+
+`tests/version.test.js` and CI (`sync-version.mjs --check`) fail if `package.json`, `src/version.js` and the top `CHANGELOG.md` heading disagree. Release tags are created by `npm version`, so they match by construction.
 
 ## Contributing
 
