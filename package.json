@@ -1,9 +1,10 @@
 {
   "name": "story-point-estimation-assistant",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "scripts": {
     "test": "node --test tests/*.test.js",
-    "demo": "node scripts/serve.mjs"
+    "demo": "node scripts/serve.mjs",
+    "version": "node scripts/sync-version.mjs && git add src/version.js"
   }
 }

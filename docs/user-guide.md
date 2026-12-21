@@ -43,6 +43,7 @@ Shows the reference baseline (default 15 Coins = 3 SP), the raw calculation, the
 - **Story Point calibration:** reference Coins and Story Points, the SP scale, the status (assumed or calibrated) and team reference stories. "Calibrated" needs at least one reference story.
 - **Jira preferences:** optional Jira site, default project key, sprint, assignee and issue types. No credentials are entered here.
 - **Saved data:** where your data is stored, and **Reset my saved data** (asks for confirmation).
+- **Version:** the installed app version appears in small text at the bottom of the tab.
 
 ## Left rail
 

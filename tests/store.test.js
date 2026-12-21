@@ -39,3 +39,13 @@ test('settings migration: exact saved TS becomes Coin once, later edits stick, c
   assert.equal(window.Store.normalizeSettings({ framework: fw('ts') }).framework.abbr, 'ts');
   assert.equal(window.Store.normalizeSettings({ capacity: { avgTS: 4 } }).framework.abbr, 'Coin');
 });
+
+test('estimationNote: old drafts load with an empty note; saved notes round-trip; junk and oversize are handled', () => {
+  assert.equal(window.Store.normalizeDraft({ subtasks: [] }).estimationNote, '');
+  assert.equal(window.Store.normalizeDraft(null).estimationNote, '');
+  assert.equal(window.Store.normalizeDraft({ estimationNote: 'Mostly UI reuse' }).estimationNote, 'Mostly UI reuse');
+  assert.equal(window.Store.normalizeDraft({ estimationNote: 42 }).estimationNote, '');
+  assert.equal(window.Store.normalizeDraft({ estimationNote: 'x'.repeat(900) }).estimationNote.length, window.Store.NOTE_MAX);
+  const d = window.Store.normalizeDraft({ estimationNote: 'keep' });
+  assert.equal(window.Store.normalizeDraft(JSON.parse(JSON.stringify(d))).estimationNote, 'keep');
+});

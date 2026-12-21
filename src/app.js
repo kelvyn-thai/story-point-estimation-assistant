@@ -326,7 +326,7 @@
     refs.calc = h('aside', { class: 'card calc', 'aria-label': 'Estimate calculation' });
     refs.foot = h('tfoot');
     root.append(refs.metrics);
-    root.append(h('div', { class: 'work' }, renderSubtaskCard(t), refs.calc));
+    root.append(h('div', { class: 'work' }, h('div', { class: 'stack' }, renderSubtaskCard(t), renderNoteCard(S.drafts[t.key])), refs.calc));
     root.append(h('div', { class: 'actions' },
       h('button', { class: 'btn', type: 'button', onclick: openFramework }, 'View sizing framework'),
       h('button', { class: 'btn', type: 'button', onclick: openExplain }, 'Explain estimation'),
@@ -406,6 +406,15 @@
       h('div', { class: 'table-wrap' }, table), list,
       h('p', { class: 'muted small', style: 'margin-top:8px' }, 'Unassessed subtasks are not counted as zero. Nothing here is written back to Jira.'),
       t.subtasksError ? h('p', { class: 'err small' }, 'Jira subtasks could not be loaded: ' + t.subtasksError) : S.subtasksLoading ? h('p', { class: 'muted small' }, 'Loading Jira subtasks…') : null);
+  }
+
+  function renderNoteCard(d) {
+    const max = Store.NOTE_MAX;
+    const count = h('span', { class: 'muted small', 'aria-hidden': 'true' }, d.estimationNote.length + '/' + max);
+    const ta = h('textarea', { id: 'est-note', maxlength: String(max), rows: '3', placeholder: 'Why this estimate? (optional) e.g. mostly UI work reusing the existing form; backend change is small.',
+      oninput: (e) => { d.estimationNote = e.target.value.slice(0, max); count.textContent = d.estimationNote.length + '/' + max; saveDraft(); } }, d.estimationNote);
+    return h('section', { class: 'card', 'aria-label': 'Estimation note' },
+      h('div', { class: 'card-head' }, h('h2', null, h('label', { for: 'est-note' }, 'Estimation note')), count), ta);
   }
 
   const openNotes = new Set();
@@ -853,7 +862,7 @@
       h('p', { class: 'muted small' }, 'Per-user privacy between different people is documented by the platform but not verified by this app. Drafts hold only your estimation text, never Jira credentials.'),
       h('div', { class: 'row-actions' }, wipe));
 
-    root.append(fwCard, capCard, calCard, jiraCard, dataCard);
+    root.append(fwCard, capCard, calCard, jiraCard, dataCard, h('p', { class: 'muted small app-version', id: 'app-version' }, 'Version ' + (window.APP_VERSION || 'unknown')));
     return root;
   }
 

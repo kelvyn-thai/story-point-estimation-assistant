@@ -41,6 +41,7 @@ Rules and the reference table are in [docs/estimation-framework.md](docs/estimat
 - **Jira read-only integration:** loads tickets and subtasks through three read tools; nothing is written back.
 - **Technical sizing framework:** a 20-row Frontend Technical Sizing Framework with allowed Coin values per task.
 - **Subtask assessment:** size each subtask from a reference task or a custom value, with notes.
+- **Estimation note:** an optional short rationale per ticket, saved with the draft and included in exports.
 - **SP suggestions:** raw SP from the calibration, the nearest scale value (ties go higher) and your own proposed value.
 - **Capacity estimation:** total Coins against a baseline or a per-ticket override, with a clear "n/a" when capacity is zero.
 - **Story splitting:** suggest groups that fit capacity and check they reconcile with the total.
