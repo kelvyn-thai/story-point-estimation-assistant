@@ -126,4 +126,4 @@ Use synthetic or masked data when sharing screenshots or reports.
 
 ## Contributing and license
 
-Contributions are welcome: see [docs/development.md](docs/development.md#contributing) for the branch, test and data rules. No license has been chosen yet.
+Contributions are welcome: see [docs/development.md](docs/development.md#contributing) for the branch, test and data rules. Released under the [MIT License](LICENSE).
