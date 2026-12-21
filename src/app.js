@@ -410,8 +410,8 @@
 
   function renderNoteCard(d) {
     const max = Store.NOTE_MAX;
-    const count = h('span', { class: 'muted small', 'aria-hidden': 'true' }, d.estimationNote.length + '/' + max);
-    const ta = h('textarea', { id: 'est-note', maxlength: String(max), rows: '3', placeholder: 'Why this estimate? (optional) e.g. mostly UI work reusing the existing form; backend change is small.',
+    const count = h('span', { class: 'muted small', id: 'est-note-count' }, d.estimationNote.length + '/' + max);
+    const ta = h('textarea', { id: 'est-note', 'aria-describedby': 'est-note-count', maxlength: String(max), rows: '3', placeholder: 'Why this estimate? (optional) e.g. mostly UI work reusing the existing form; backend change is small.',
       oninput: (e) => { d.estimationNote = e.target.value.slice(0, max); count.textContent = d.estimationNote.length + '/' + max; saveDraft(); } }, d.estimationNote);
     return h('section', { class: 'card', 'aria-label': 'Estimation note' },
       h('div', { class: 'card-head' }, h('h2', null, h('label', { for: 'est-note' }, 'Estimation note')), count), ta);
@@ -608,7 +608,7 @@
       sec(7, 'Raw and normalized Story Points', h('p', { class: 'mono' }, r.raw === null ? 'n/a' : C.fmt(r.ts.total) + ' × (' + cal.refSP + ' / ' + cal.refTS + ') = ' + C.fmt(r.raw)), h('p', null, 'Nearest on scale ' + C.cleanScale(cal.scale).join(', ') + ': ', h('strong', null, r.suggested == null ? 'n/a' : r.suggested + ' SP'), r.sp.overridden ? ' · your choice: ' + r.sp.value + ' SP' : '')),
       sec(8, 'Available sprint capacity', h('p', { class: 'mono' }, r.capacity.minus > 0 ? C.fmt(r.capacity.base) + ' − ' + C.fmt(r.capacity.minus) + ' = ' + C.fmt(r.capacity.available) + ' ' + U(r.capacity.available) : C.fmt(r.capacity.available) + ' ' + U(r.capacity.available)), h('p', null, r.util ? C.fmt(r.ts.total) + ' / ' + C.fmt(r.capacity.available) + ' = ' + r.util.percent + '% (not a delivery date)' : 'Utilization unavailable: no available capacity.')),
       sec(9, 'Suggested Story / Work splitting', r.split ? h('div', null, r.split.groups.map((g) => h('p', null, h('strong', null, g.title), ': ' + C.fmt(g.ts) + ' ' + U(g.ts) + ' → ' + spLabel(g))), h('p', { class: 'muted small' }, r.split.check.ok ? 'Reconciles with the original total. Group SPs are independent re-estimates and need not add up to the parent proposal. Deployability is not asserted unless stated in the split editor.' : 'Split does not reconcile yet.')) : h('p', null, r.exceeds ? 'Capacity is exceeded: review the scope for splitting. No split is defined.' : r.partial ? 'Partial estimation: capacity fit cannot be confirmed until every subtask is assessed. No split is defined.' : 'No split needed or defined.')),
-      sec(10, 'Official versus proposed Story Points', h('p', null, 'Official (Jira): ' + (t.officialSP != null ? t.officialSP : 'not set') + ' · Calculated suggestion: ' + (r.suggested ?? 'n/a') + ' · Proposed: ' + (r.sp.value ?? 'n/a') + '. Only the team-agreed value from Planning Poker is official.')),
+      sec(10, 'Official versus proposed Story Points', h('p', null, 'Official (Jira): ' + (t.officialSP != null ? t.officialSP : 'not set') + ' · Calculated suggestion: ' + (r.suggested ?? 'n/a') + ' · Proposed: ' + (r.sp.value ?? 'n/a') + '. Only the team-agreed value from Planning Poker is official.'), d.estimationNote.trim() ? h('p', null, h('strong', null, 'Estimation note: '), d.estimationNote.trim()) : null),
       sec(11, 'Team reference Stories', cal.refStories.length ? h('ul', { class: 'plain' }, cal.refStories.map((x) => h('li', null, x.key + ': ' + x.ts + ' ' + U(x.ts) + ' → ' + x.sp + ' SP' + (x.note ? ' · ' + x.note : '')))) : h('p', { class: 'muted' }, 'None recorded: the baseline is an assumption.')));
     return wrap;
   }

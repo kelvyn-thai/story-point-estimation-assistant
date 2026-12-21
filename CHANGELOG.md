@@ -5,7 +5,7 @@ All notable changes to this project are documented here. The format follows [Kee
 ## [0.2.0] - 2026-12-21
 
 ### Added
-- **Estimation note.** An optional short note (up to 500 characters) per ticket explaining why the Story Point estimate was chosen, useful when there is no subtask breakdown. It saves with the ticket's draft and is included in the full report, the Markdown explanation and the Planning Poker text when present.
+- **Estimation note.** An optional short note (up to 500 characters) per ticket explaining why the Story Point estimate was chosen, useful when there is no subtask breakdown. It saves with the ticket's draft and is included in the full report, the Markdown explanation, the Planning Poker text and the on-screen Explain estimation / Printable report when present.
 - **App version display.** The installed version is shown at the bottom of the Settings tab. It is generated from `package.json`.
 
 ### Notes
