@@ -10,7 +10,8 @@ All screenshots use synthetic demo data (`DEMO-` keys, generic names). For the r
 2. **Load tickets.** Without a Jira connection the page opens with demo data (a banner says so). With a Jira project key set in Settings, the page loads sprint tickets read-only on start; **Refresh Jira data** reloads. In live mode, typing a full issue key and pressing Enter looks it up in Jira if it is not already loaded.
 3. **Assess subtasks.** Subtasks imported from Jira are read-only (key, title, assignee). **Import Jira subtasks** merges new ones in. **Add subtask** creates a local proposal that is never written to Jira; local subtasks can be edited and removed and take an assignee from a list.
 4. **Choose a reference task and Coins.** Pick a reference task from the framework. A task with one allowed value fixes the Coins; one with several shows a selector; **Custom assessment** takes any positive number. A subtask with no value is *unassessed* and is not counted as zero. The notes button opens a field for reasoning, assumptions and risks.
-5. **Read the summary cards.** Total Coins, the proposed Story Points and capacity utilization update as you type.
+5. **Add an estimation note (optional).** The *Estimation note* card under the subtask table takes up to 500 characters on why this ticket got its estimate, which helps when there is no subtask breakdown. It saves with the ticket and appears in the exports, the Explain estimation view and the Printable report. It never affects the calculation.
+6. **Read the summary cards.** Total Coins, the proposed Story Points and capacity utilization update as you type.
 
 ## Calculation panel
 

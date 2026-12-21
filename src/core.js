@@ -359,7 +359,7 @@
     else if (r.exceeds) o.push('- Total exceeds available capacity: review the scope for splitting into independently verifiable deliverables. Do not force a split.');
     else if (r.partial) o.push('- Partial estimation: capacity fit cannot be confirmed until every subtask is assessed.');
     else o.push('- Fits available capacity. Confirm the proposal in Planning Poker.');
-    if (noteText(draft)) o.push('', '## Estimation note', noteText(draft));
+    if (noteText(draft)) o.push('', `Estimation note: ${noteText(draft)}`);
     o.push('', 'The proposed Story Points are a proposal for Planning Poker, not the team-agreed estimate.');
     if (ticket && ticket.source === 'demo') o.push('', 'This is illustrative data unless verified through Jira.');
     return o.join('\n');

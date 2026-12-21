@@ -13,7 +13,7 @@ test('src/version.js matches package.json (single source of truth)', () => {
 });
 
 test('CHANGELOG top release matches package.json', () => {
-  const m = /^## \[(\d+\.\d+\.\d+)\]/m.exec(fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8'));
+  const m = /^## \[(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\]/m.exec(fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8'));
   assert.ok(m, 'CHANGELOG has a versioned heading');
   assert.equal(m[1], pkg.version);
 });
