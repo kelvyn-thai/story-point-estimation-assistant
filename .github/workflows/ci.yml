@@ -24,4 +24,5 @@ jobs:
         with:
           node-version: 24
       - run: npm test
+      - run: node scripts/sync-version.mjs --check
       - run: node scripts/check-capabilities.mjs .

@@ -217,3 +217,5 @@ select.chosen { border-color: var(--accent); background: var(--accent-soft); fon
 .coin.coin-lg { width: 22px; height: 22px; }
 .coin-val select, .coin-val input { min-width: 0; }
 .coin-val { vertical-align: middle; }
+
+.app-version { text-align: center; margin: 4px 0 12px; opacity: .8; }
