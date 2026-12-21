@@ -389,3 +389,17 @@ test('report section 9: partial estimate under capacity does not claim no split 
   d.subtasks[3].ts = 1;
   assert.match(C.reportMarkdown(s, d, t), /No split needed or defined/);
 });
+
+test('estimation note: appears in every export when set, absent when empty, and never changes calculations', () => {
+  const s = C.defaultSettings(), t = { key: 'DEMO-9', title: 'No subtasks', source: 'demo' };
+  const base = { subtasks: [] };
+  const withNote = { subtasks: [], estimationNote: 'Reuses the existing form.\nBackend change is small. | pipe' };
+  for (const fn of [C.reportMarkdown, C.explainMarkdown, C.planningPoker]) {
+    assert.equal(fn(s, base, t), fn(s, { subtasks: [], estimationNote: '   ' }, t), 'blank note leaves output identical');
+    assert.doesNotMatch(fn(s, base, t), /Estimation note/);
+    assert.match(fn(s, withNote, t), /Estimation note[\s\S]*Reuses the existing form\. Backend change is small\./);
+  }
+  const d1 = { subtasks: sample() }, d2 = { subtasks: sample(), estimationNote: 'because' };
+  assert.deepEqual(C.compute(s, d1), C.compute(s, d2));
+  assert.equal(C.calcLines(s, d1, C.compute(s, d1)).join('\n'), C.calcLines(s, d2, C.compute(s, d2)).join('\n'));
+});

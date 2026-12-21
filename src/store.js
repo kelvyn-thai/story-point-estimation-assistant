@@ -2,6 +2,7 @@
   'use strict';
 
   const num = (v, d) => (Number.isFinite(Number(v)) && v !== '' && v !== null ? Number(v) : d);
+  const NOTE_MAX = 500;
   const text = (v, d) => (typeof v === 'string' ? v : d);
 
   function normalizeSettings(saved) {
@@ -30,7 +31,7 @@
   }
 
   function normalizeDraft(saved) {
-    const d = { subtasks: [], groups: [], spOverride: null, capacityOverride: null, capacityAdjust: { leave: 0, other: 0, meetings: 0, incidents: 0 }, assumptions: '', risks: '', dependencies: '' };
+    const d = { subtasks: [], groups: [], spOverride: null, capacityOverride: null, capacityAdjust: { leave: 0, other: 0, meetings: 0, incidents: 0 }, assumptions: '', risks: '', dependencies: '', estimationNote: '' };
     if (!saved || typeof saved !== 'object') return d;
     const seen = new Set();
     d.subtasks = Array.isArray(saved.subtasks) ? saved.subtasks.filter((s) => s && s.id && !seen.has(String(s.id)) && seen.add(String(s.id))).map((s) => ({
@@ -49,6 +50,7 @@
     d.assumptions = text(saved.assumptions, '');
     d.risks = text(saved.risks, '');
     d.dependencies = text(saved.dependencies, '');
+    d.estimationNote = text(saved.estimationNote, '').slice(0, NOTE_MAX);
     return d;
   }
 
@@ -130,5 +132,5 @@
     return { init, read, save, resetAll, get kind() { return kind; } };
   }
 
-  root.Store = { create, normalizeSettings, normalizeDraft };
+  root.Store = { create, normalizeSettings, normalizeDraft, NOTE_MAX };
 })(window);

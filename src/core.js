@@ -287,6 +287,8 @@
     return lines;
   }
 
+  const noteText = (draft) => (draft && typeof draft.estimationNote === 'string' ? draft.estimationNote : '').replace(/\s*\n\s*/g, ' ').trim();
+
   function planningPoker(settings, draft, ticket) {
     const r = compute(settings, draft), ab = settings.framework.abbr;
     const lines = [
@@ -298,6 +300,7 @@
       r.util ? `Capacity: ${r.util.percent}% of ${fmt(r.capacity.available)} ${unitLabel(ab, r.capacity.available)}${r.exceeds ? ' — exceeds capacity, consider splitting' : ''}` : 'Capacity: unavailable',
       `Baseline is ${r.calibrationStatus === 'calibrated' ? 'calibrated against team reference stories' : 'an initial assumption, not yet calibrated'}`,
     ];
+    if (noteText(draft)) lines.push(`Estimation note: ${noteText(draft)}`);
     return lines.join('\n');
   }
 
@@ -339,6 +342,7 @@
       o.push('- Deployability of each group is not asserted; confirm dependencies before claiming a production release.');
     } else o.push(r.exceeds ? '- Capacity exceeded: review the scope for splitting (no split defined).' : r.partial ? '- Partial estimation: capacity fit cannot be confirmed until every subtask is assessed. No split is defined.' : '- No split needed or defined.');
     o.push('', '## 10. Official vs proposed', `- Official (Jira): ${ticket && ticket.officialSP != null ? ticket.officialSP : 'n/a'}`, `- Calculated suggestion: ${r.suggested ?? 'n/a'}`, `- Proposed (user-selected): ${r.sp.value ?? 'n/a'}`);
+    if (noteText(draft)) o.push(`- Estimation note: ${noteText(draft)}`);
     o.push('', '## 11. Team reference stories');
     const rs = settings.calibration.refStories;
     if (rs.length) rs.forEach((x) => o.push(`- ${x.key}: ${x.ts} ${unitLabel(ab, x.ts)} → ${x.sp} SP agreed${x.note ? ' — ' + x.note : ''}`));
@@ -355,6 +359,7 @@
     else if (r.exceeds) o.push('- Total exceeds available capacity: review the scope for splitting into independently verifiable deliverables. Do not force a split.');
     else if (r.partial) o.push('- Partial estimation: capacity fit cannot be confirmed until every subtask is assessed.');
     else o.push('- Fits available capacity. Confirm the proposal in Planning Poker.');
+    if (noteText(draft)) o.push('', `Estimation note: ${noteText(draft)}`);
     o.push('', 'The proposed Story Points are a proposal for Planning Poker, not the team-agreed estimate.');
     if (ticket && ticket.source === 'demo') o.push('', 'This is illustrative data unless verified through Jira.');
     return o.join('\n');
