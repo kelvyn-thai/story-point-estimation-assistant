@@ -141,15 +141,24 @@
     return { close, el: pop };
   }
 
-  // Icon paths: Lucide "coins" (https://lucide.dev), ISC License, (c) Lucide Contributors. See THIRD_PARTY_NOTICES.md.
-  function coin(large) {
+  // coins, calculator, refresh: Lucide paths (https://lucide.dev), ISC License, (c) Lucide Contributors. See THIRD_PARTY_NOTICES.md.
+  // panel, settings: the Assistant Family's own shapes, as in Code Review Assistant.
+  const ICONS = {
+    coins: [['circle', { cx: 8, cy: 8, r: 6 }], ['path', { d: 'M18.09 10.37A6 6 0 1 1 10.34 18' }], ['path', { d: 'M7 6h1v4' }], ['path', { d: 'm16.71 13.88.7.71-2.82 2.82' }]],
+    calculator: [['rect', { x: 4, y: 2, width: 16, height: 20, rx: 2 }], ['path', { d: 'M8 6h8M16 14v4M16 10h.01M12 10h.01M8 10h.01M12 14h.01M8 14h.01M12 18h.01M8 18h.01' }]],
+    settings: [['circle', { cx: 12, cy: 12, r: 3 }], ['path', { d: 'M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1' }]],
+    panel: [['rect', { x: 3, y: 4, width: 18, height: 16, rx: 2 }], ['path', { d: 'M9 4v16' }]],
+    refresh: [['path', { d: 'M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8M21 3v5h-5M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16M8 16H3v5' }]],
+  };
+
+  function icon(name, cls) {
     const ns = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(ns, 'svg');
     svg.setAttribute('viewBox', '0 0 24 24');
-    svg.setAttribute('class', 'coin' + (large ? ' coin-lg' : ''));
+    svg.setAttribute('class', cls || 'ico');
     svg.setAttribute('aria-hidden', 'true');
     svg.setAttribute('focusable', 'false');
-    for (const [tag, attrs] of [['circle', { cx: 8, cy: 8, r: 6 }], ['path', { d: 'M18.09 10.37A6 6 0 1 1 10.34 18' }], ['path', { d: 'M7 6h1v4' }], ['path', { d: 'm16.71 13.88.7.71-2.82 2.82' }]]) {
+    for (const [tag, attrs] of ICONS[name]) {
       const el = document.createElementNS(ns, tag);
       for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
       svg.append(el);
@@ -157,5 +166,7 @@
     return svg;
   }
 
-  root.UI = { h, clear, toast, coin, copyText, openModal, openPopover };
+  function coin(large) { return icon('coins', 'coin' + (large ? ' coin-lg' : '')); }
+
+  root.UI = { h, clear, toast, coin, icon, copyText, openModal, openPopover };
 })(window);

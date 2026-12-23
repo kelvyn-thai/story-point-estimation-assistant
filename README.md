@@ -57,7 +57,7 @@ The repository is not an installable package. The only path verified so far (**o
 1. Create a **private** Artifact from the runtime files: `index.html`, `styles.css` and `src/*.js`. Leave out `tests/`, `demo/`, `scripts/` and `docs/`.
 2. Declare the capabilities in [`release/capabilities.json`](release/capabilities.json): `db`, `user`, `desktop` (only for the optional "Install as an app" button) and `mcp` for server `Atlassian MCP` with the three read tools.
 3. Open the Artifact and click **Allow** on the permission prompt. Only you can do this.
-4. Connect your Jira connector (the name `Atlassian MCP` worked in one real run). In **Settings**, set a default Jira project key, then press **Refresh Jira data** on the Estimation tab.
+4. Connect your Jira connector (the name `Atlassian MCP` worked in one real run). In **Settings**, set a default Jira project key, then press **Refresh** in the top bar.
 5. No Jira? The page opens with synthetic demo data, and **Import ticket** accepts pasted Jira JSON or manual entry.
 
 ### Quick start with Claude

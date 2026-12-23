@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const { h, clear, toast, copyText, openModal, openPopover, coin } = UI;
+  const { h, clear, toast, copyText, openModal, openPopover, coin, icon } = UI;
   const C = Core;
 
   const S = {
@@ -163,7 +163,7 @@
   async function connectJira(opts) {
     const query = (opts && opts.query) || '';
     if (!S.settings.jira.project && !query) {
-      S.jira = { status: 'error', message: 'Set a default Jira project key in Settings, or search by issue key, then refresh.' };
+      S.jira = { status: 'error', code: 'no_project', message: 'Set a default Jira project key in Settings, or search by issue key, then refresh.' };
       renderMain();
       return;
     }
@@ -245,6 +245,10 @@
     } catch (e) { installRow.hidden = true; }
   }
 
+  // Below 800px the rail is a horizontal bar (see styles.css); the tablist says so.
+  const narrow = window.matchMedia('(max-width: 800px)');
+  narrow.addEventListener('change', () => document.getElementById('tablist')?.setAttribute('aria-orientation', narrow.matches ? 'horizontal' : 'vertical'));
+
   function renderShell() {
     const app = document.getElementById('app');
     clear(app);
@@ -257,13 +261,15 @@
       e.preventDefault();
       if (to === S.tab) document.getElementById('tab-' + to).focus(); else select(to, true);
     };
-    const tab = (id, label) => h('button', { role: 'tab', type: 'button', id: 'tab-' + id, title: label, 'aria-label': label, 'aria-selected': S.tab === id ? 'true' : 'false', tabindex: S.tab === id ? '0' : '-1', 'aria-controls': 'panel', onclick: () => select(id), onkeydown: onKey }, h('span', { class: 'nav-ico', 'aria-hidden': 'true' }, label[0]), h('span', { class: 'nav-label' }, label));
-    const toggle = h('button', { class: 'nav-toggle', type: 'button', id: 'nav-toggle', 'aria-controls': 'side-nav', 'aria-expanded': String(!S.navCollapsed), 'aria-label': 'Collapse navigation', title: 'Collapse navigation',
-      onclick: () => { S.navCollapsed = !S.navCollapsed; paintNav(); store.save('ui', () => ({ v: 1, navCollapsed: S.navCollapsed })); } }, '«');
+    const tab = (id, label, ico) => h('button', { role: 'tab', type: 'button', id: 'tab-' + id, title: label, 'aria-label': label, 'aria-selected': S.tab === id ? 'true' : 'false', tabindex: S.tab === id ? '0' : '-1', 'aria-controls': 'panel', onclick: () => select(id), onkeydown: onKey }, icon(ico), h('span', { class: 'nav-label' }, label));
+    const toggle = h('button', { class: 'nav-toggle icon-btn', type: 'button', id: 'nav-toggle', 'aria-controls': 'side-nav', 'aria-expanded': String(!S.navCollapsed), 'aria-label': 'Collapse navigation', title: 'Collapse navigation',
+      onclick: () => { S.navCollapsed = !S.navCollapsed; paintNav(); store.save('ui', () => ({ v: 1, navCollapsed: S.navCollapsed })); } }, icon('panel'));
     app.append(h('div', { class: 'shell' + (S.navCollapsed ? ' collapsed' : '') },
-      h('aside', { class: 'sidebar', id: 'side-nav' },
-        h('div', { class: 'side-top' }, h('div', { class: 'brand' }, 'Estimation Assistant', h('small', null, 'Prepare before Planning Poker')), toggle),
-        h('nav', { class: 'nav', role: 'tablist', 'aria-label': 'Main', 'aria-orientation': 'vertical' }, tab('estimation', 'Estimation'), tab('settings', 'Settings')), installRow),
+      h('aside', { class: 'sidebar', id: 'side-nav', 'aria-label': 'Estimation Assistant' },
+        h('div', { class: 'side-top' }, icon('coins', 'ico logo'), h('div', { class: 'brand' }, 'Estimation Assistant'), toggle),
+        h('nav', { class: 'nav', role: 'tablist', 'aria-label': 'Main', id: 'tablist', 'aria-orientation': narrow.matches ? 'horizontal' : 'vertical' }, tab('estimation', 'Estimation', 'calculator'), tab('settings', 'Settings', 'settings')),
+        h('div', { class: 'rail-foot' }, installRow,
+          h('footer', { class: 'ver' }, h('span', { class: 'ver-label' }, 'Version '), h('span', { id: 'app-version' }, 'v' + (window.APP_VERSION || 'unknown'))))),
       h('main', { class: 'main', id: 'panel', role: 'tabpanel', 'aria-labelledby': 'tab-' + S.tab })));
     paintNav();
     renderMain();
@@ -276,32 +282,51 @@
     t.setAttribute('aria-expanded', String(!S.navCollapsed));
     t.setAttribute('aria-label', S.navCollapsed ? 'Expand navigation' : 'Collapse navigation');
     t.title = t.getAttribute('aria-label');
-    t.textContent = S.navCollapsed ? '»' : '«';
   }
 
   function renderMain() {
     const main = document.getElementById('panel');
     if (!main) return;
     const keepScroll = window.scrollY;
+    const focusId = main.contains(document.activeElement) && document.activeElement.id;
     clear(main);
     if (S.tab === 'settings') main.append(renderSettings());
     else main.append(renderEstimation());
     window.scrollTo(0, keepScroll);
+    if (focusId) document.getElementById(focusId)?.focus();
+  }
+
+  // Jira status is read from existing state only; no extra connector call.
+  function jiraChip() {
+    const st = S.jira.status;
+    // A missing project key is a setup hint, not a failed request: keep showing what the data is.
+    const [cls, label] = st === 'loading' ? ['', 'Jira · loading…'] : st === 'error' && S.jira.code !== 'no_project' ? ['warn', 'Jira · error']
+      : S.mode === 'live' ? ['live', 'Jira · live'] : S.mode === 'imported' ? ['imported', 'Jira · imported data'] : ['demo', 'Jira · demo data'];
+    return h('span', { class: 'chip ' + cls, id: 'jira-chip' }, label);
+  }
+
+  function renderTopbar(title, lead, extraChip) {
+    const storageChip = h('span', { id: 'storage-chip' });
+    paintStorageChip(storageChip);
+    const loading = S.jira.status === 'loading';
+    // aria-disabled, not disabled, so keyboard focus stays on the button across the reload.
+    return [h('div', { class: 'topbar' }, h('h1', null, title),
+      h('div', { class: 'status', role: 'status' }, jiraChip(), extraChip, storageChip),
+      h('button', { class: 'icon-btn', type: 'button', id: 'refresh', 'aria-label': 'Refresh', title: loading ? 'Loading from Jira…' : 'Refresh Jira data', 'aria-disabled': String(loading), onclick: () => { if (S.jira.status !== 'loading') connectJira(); } }, icon('refresh'))),
+    h('p', { class: 'lead' }, lead),
+    S.jira.status === 'error' || (S.jira.message && !loading)
+      ? h('div', { class: 'banner ' + (S.jira.status === 'error' ? 'warn' : ''), role: 'status' }, h('span', null, S.jira.message),
+        h('button', { class: 'btn small', type: 'button', onclick: () => { S.jira = { status: 'idle', message: '' }; renderMain(); } }, 'Dismiss'))
+      : null].filter(Boolean);
   }
 
   function renderEstimation() {
     const t = ticket();
     const root = h('div');
-    const storageChip = h('span', { id: 'storage-chip' });
-    paintStorageChip(storageChip);
-    root.append(h('div', { class: 'page-head' },
-      h('div', null, h('h1', null, 'Story estimation'), h('p', null, 'Assess technical size before Planning Poker. Story Points here are a proposal; the team decides.')),
-      h('div', { class: 'row-actions' }, chipSource((t && t.source) || S.mode), storageChip)));
+    const src = t && t.source;
+    root.append(...renderTopbar('Story estimation', 'Assess technical size before Planning Poker. Story Points here are a proposal; the team decides.',
+      src === 'manual' || (src === 'imported' && S.mode !== 'imported') ? chipSource(src) : null));
 
-    if (S.jira.status === 'error' || (S.jira.message && S.jira.status !== 'loading')) {
-      root.append(h('div', { class: 'banner ' + (S.jira.status === 'error' ? 'warn' : '') , role: 'status' }, h('span', null, S.jira.message),
-        h('button', { class: 'btn small', type: 'button', onclick: () => { S.jira = { status: 'idle', message: '' }; renderMain(); } }, 'Dismiss')));
-    }
     if (S.mode === 'demo' && S.jira.status !== 'error') {
       root.append(h('div', { class: 'banner' }, h('span', null, 'Showing illustrative demo data. Set a Jira project in Settings and press Refresh to load live tickets (read-only), or import a ticket.')));
     }
@@ -380,7 +405,6 @@
       h('div', { class: 'selectors' }, field('Sprint', sprintSel, 'f-sprint'), field('Assignee', asgSel, 'f-assignee'), field('Ticket (Story / Work)', tkSel, 'f-ticket')),
       h('div', { class: 'filters' },
         h('div', { style: 'flex:1 1 220px;min-width:180px' }, search), h('div', { style: 'flex:0 1 180px' }, typeSel),
-        h('button', { class: 'btn', type: 'button', onclick: () => connectJira() }, S.jira.status === 'loading' ? 'Loading…' : 'Refresh Jira data'),
         h('button', { class: 'btn', type: 'button', onclick: openImport }, 'Import ticket')));
   }
 
@@ -767,9 +791,7 @@
     const s = S.settings, fw = s.framework;
     const save = () => { saveSettings(); };
     const root = h('div', { class: 'settings' });
-    const storageChip = h('span', { id: 'storage-chip' });
-    paintStorageChip(storageChip);
-    root.append(h('div', { class: 'page-head' }, h('div', null, h('h1', null, 'Settings'), h('p', null, 'Framework, capacity baseline, Story Point calibration and Jira preferences. Changes apply to estimates immediately.')), storageChip));
+    root.append(...renderTopbar('Settings', 'Framework, capacity baseline, Story Point calibration and Jira preferences. Changes apply to estimates immediately.'));
 
     const fwCard = h('section', { class: 'card', 'aria-labelledby': 'sec-fw' }, h('h2', { id: 'sec-fw' }, 'Technical Sizing Framework'),
       h('p', { class: 'muted' }, 'Renaming terminology never changes numeric values.'),
@@ -804,7 +826,7 @@
     const paintDerived = () => { derived.textContent = cap.historicalSubtasks + ' × ' + cap.avgTS + ' = ' + C.fmt(C.baselineCapacity(cap)) + ' ' + C.unitLabel(fw.abbr, C.baselineCapacity(cap)) + ' per developer per sprint'; };
     paintDerived();
     const capCard = h('section', { class: 'card', 'aria-labelledby': 'sec-cap' }, h('h2', { id: 'sec-cap' }, 'Capacity baseline'),
-      h('p', { class: 'muted' }, 'Example baseline, not an individual productivity target. Replace it with your own team's delivery history.'),
+      h('p', { class: 'muted' }, "Example baseline, not an individual productivity target. Replace it with your own team's delivery history."),
       h('div', { class: 'grid3' },
         labeledInput('Historical completed subtasks per sprint', { type: 'number', min: '0', step: '1', value: cap.historicalSubtasks, oninput: (e) => { cap.historicalSubtasks = Number(e.target.value) || 0; paintDerived(); save(); } }),
         labeledInput(lab('Average ' + fw.abbr + ' per subtask'), { type: 'number', min: '0', step: '0.5', value: cap.avgTS, oninput: (e) => { cap.avgTS = Number(e.target.value) || 0; paintDerived(); save(); } })),
@@ -862,7 +884,7 @@
       h('p', { class: 'muted small' }, 'Per-user privacy between different people is documented by the platform but not verified by this app. Drafts hold only your estimation text, never Jira credentials.'),
       h('div', { class: 'row-actions' }, wipe));
 
-    root.append(fwCard, capCard, calCard, jiraCard, dataCard, h('p', { class: 'muted small app-version', id: 'app-version' }, 'Version ' + (window.APP_VERSION || 'unknown')));
+    root.append(fwCard, capCard, calCard, jiraCard, dataCard);
     return root;
   }
 

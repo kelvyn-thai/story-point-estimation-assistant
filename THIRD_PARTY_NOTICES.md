@@ -2,7 +2,7 @@
 
 ## Lucide
 
-The coin icon in `src/ui.js` (`coin()`) uses the paths of the Lucide `coins` icon, https://lucide.dev.
+The icons in `src/ui.js` (`icon()`, `coin()`) use the paths of the Lucide `coins`, `calculator` and `refresh-cw` icons, https://lucide.dev. The `panel` and `settings` icons are the project's own shapes.
 
 ```
 ISC License
