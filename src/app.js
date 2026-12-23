@@ -313,7 +313,7 @@
     S.jira.status === 'error' || (S.jira.message && !loading)
       ? h('div', { class: 'banner ' + (S.jira.status === 'error' ? 'warn' : ''), role: 'status' }, h('span', null, S.jira.message),
         h('button', { class: 'btn small', type: 'button', onclick: () => { S.jira = { status: 'idle', message: '' }; renderMain(); } }, 'Dismiss'))
-      : null];
+      : null].filter(Boolean);
   }
 
   function renderEstimation() {
