@@ -245,6 +245,10 @@
     } catch (e) { installRow.hidden = true; }
   }
 
+  // Below 800px the rail is a horizontal bar (see styles.css); the tablist says so.
+  const narrow = window.matchMedia('(max-width: 800px)');
+  narrow.addEventListener('change', () => document.getElementById('tablist')?.setAttribute('aria-orientation', narrow.matches ? 'horizontal' : 'vertical'));
+
   function renderShell() {
     const app = document.getElementById('app');
     clear(app);
@@ -263,7 +267,7 @@
     app.append(h('div', { class: 'shell' + (S.navCollapsed ? ' collapsed' : '') },
       h('aside', { class: 'sidebar', id: 'side-nav', 'aria-label': 'Estimation Assistant' },
         h('div', { class: 'side-top' }, icon('coins', 'ico logo'), h('div', { class: 'brand' }, 'Estimation Assistant'), toggle),
-        h('nav', { class: 'nav', role: 'tablist', 'aria-label': 'Main', 'aria-orientation': 'vertical' }, tab('estimation', 'Estimation', 'calculator'), tab('settings', 'Settings', 'settings')),
+        h('nav', { class: 'nav', role: 'tablist', 'aria-label': 'Main', id: 'tablist', 'aria-orientation': narrow.matches ? 'horizontal' : 'vertical' }, tab('estimation', 'Estimation', 'calculator'), tab('settings', 'Settings', 'settings')),
         h('div', { class: 'rail-foot' }, installRow,
           h('footer', { class: 'ver' }, h('span', { class: 'ver-label' }, 'Version '), h('span', { id: 'app-version' }, 'v' + (window.APP_VERSION || 'unknown'))))),
       h('main', { class: 'main', id: 'panel', role: 'tabpanel', 'aria-labelledby': 'tab-' + S.tab })));
