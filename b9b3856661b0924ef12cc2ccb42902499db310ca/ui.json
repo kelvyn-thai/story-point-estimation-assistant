@@ -1,0 +1,108 @@
+{
+ "role": "ui",
+ "commit": "b9b3856661b0924ef12cc2ccb42902499db310ca",
+ "verdict": "PASS",
+ "reviewer": "Claude Code (scripted headless Chrome over CDP; independent code review by a separate agent and by Codex)",
+ "summary": "Assistant Family restyle, dark theme, rail and top bar checked on the local demo with the stubbed host: 30 of 30 scripted checks pass, no console errors, no horizontal page scroll at 360, 800 or 1280 px. The real Claude Artifact window was not tested.",
+ "checks": {
+  "build": "not configured",
+  "lint": "not configured",
+  "typecheck": "not configured",
+  "test": "pass"
+ },
+ "browser": "Google Chrome (headless, driven over the DevTools protocol)",
+ "viewports": [
+  360,
+  800,
+  1280
+ ],
+ "consoleErrors": 0,
+ "flows": [
+  "Open the demo, read totals, edit a subtask value: total goes 28 to 33 Coins",
+  "Reload: the edited draft and the collapsed rail state are restored from storage",
+  "Switch Estimation / Settings by click and by arrow keys; focus moves with the selection",
+  "Collapse and expand the rail; tabs keep their accessible names",
+  "Open and close Import ticket, Explain estimation, the baseline popover and the split editor (Suggest groups)",
+  "Refresh with the stubbed Jira connector: live tickets load, only read tools are called",
+  "Refresh from the Settings tab without a project key: the hint shows there too"
+ ],
+ "states": {
+  "loading": "pass",
+  "empty": "pass",
+  "error": "pass",
+  "success": "pass"
+ },
+ "reference": "Code Review Assistant v1.8.1 (src/app/index.template.html): tokens, rail head and foot, buttons, inputs, chips, banners",
+ "deviations": [
+  "Dark theme exists only in this app; the reference is light only",
+  "Page title is 18px here, 16px in the reference",
+  "Warning chip uses warning colors here, danger colors in the reference",
+  "Extra tokens --coin and --shadow-pop"
+ ],
+ "screenshots": [
+  {
+   "file": "before-estimation-1280.png",
+   "caption": "Before (v1.0.1 with the syntax fix), Estimation, 1280 px"
+  },
+  {
+   "file": "estimation-1280-light.png",
+   "caption": "After, Estimation, 1280 px, light"
+  },
+  {
+   "file": "estimation-1280-dark.png",
+   "caption": "After, Estimation, 1280 px, dark"
+  },
+  {
+   "file": "settings-1280-light.png",
+   "caption": "After, Settings, 1280 px, light"
+  },
+  {
+   "file": "settings-1280-dark.png",
+   "caption": "After, Settings, 1280 px, dark"
+  },
+  {
+   "file": "collapsed-rail-1280.png",
+   "caption": "Collapsed rail, 1280 px"
+  },
+  {
+   "file": "estimation-800-dark.png",
+   "caption": "Estimation, 800 px, dark (rail as top bar)"
+  },
+  {
+   "file": "estimation-360-light.png",
+   "caption": "Estimation, 360 px, light"
+  },
+  {
+   "file": "explain-modal-dark.png",
+   "caption": "Explain estimation dialog, dark"
+  },
+  {
+   "file": "baseline-popover-light.png",
+   "caption": "Capacity baseline popover, light"
+  },
+  {
+   "file": "empty-state-1280.png",
+   "caption": "Empty state: stubbed Jira returns no issues"
+  },
+  {
+   "file": "error-state-1280.png",
+   "caption": "Error state: stubbed Jira request fails"
+  }
+ ],
+ "repro": [
+  "npm run demo",
+  "Open http://127.0.0.1:4173/ for demo data",
+  "Open http://127.0.0.1:4173/?stub=ok, set a project key in Settings, press Refresh (also ?stub=empty, ?stub=fail, ?stub=none)",
+  "Switch the system or DevTools color scheme to dark",
+  "Resize to 800 px and 360 px"
+ ],
+ "knownIssues": [
+  "Focus ring #0EA5E9 has 2.7:1 contrast on white in the light theme; inherited from the family tokens",
+  "Local capability gate prints MANUAL VERIFICATION REQUIRED because of a stray local worktree copy under .claude/; same result and manifest hash as before the change"
+ ],
+ "unverified": [
+  "The real Claude Artifact window, including whether it passes the system dark setting to the page",
+  "Copy and export buttons, printed output of the printable report, the import flow end to end",
+  "Screen reader announcement of the status chips"
+ ]
+}
