@@ -1,6 +1,7 @@
 {
   "name": "story-point-estimation-assistant",
   "version": "1.1.0",
+  "audience": "public",
   "license": "MIT",
   "private": true,
   "scripts": {
