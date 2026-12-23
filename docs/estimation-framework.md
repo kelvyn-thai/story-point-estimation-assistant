@@ -14,14 +14,14 @@ Default table (`REF_ROWS` in `src/core.js`). Each subtask picks one reference ta
 | Add field to existing form without API changes | Small | Low | 1 |
 | Update component display logic | Small | Low | 1 |
 | Add new React component | Moderate | Medium | 2 |
-| Add new Core UI component | Moderate | Medium | 2 |
+| Add new shared UI component | Moderate | Medium | 2 |
 | Create simple UI form | Moderate | Low | 2 |
 | Create table/listing UI | Moderate | Medium | 2 |
 | Integrate API for UI form | Moderate | Low | 2 |
 | Update existing API integration | Moderate | Low | 2 |
 | Integrate GET API for listing | Depends on filtering | Medium | 2 or 3 |
 | Capture analytics event | Depends on integration and testing | Medium | 1, 2 or 3 |
-| Apply new token to Core UI component | Not specified | Medium | 1, 2 or 3 |
+| Apply new token to shared UI component | Not specified | Medium | 1, 2 or 3 |
 | Integrate multiple APIs for one form | Complex | High | 3 |
 | Create complex UI form | Complex | High | 3 or 5 |
 | Apply/replace component styles | Depends on affected scope | Medium | 3 or 5 |
