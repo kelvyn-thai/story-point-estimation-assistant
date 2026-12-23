@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/). `package.json` is the single source of the version; see [docs/development.md](docs/development.md#releasing).
 
+## [1.1.1] - 2026-12-23
+
+### Changed
+- Project instructions (`CLAUDE.md`) gain a scope control rule and a definition of "ship". No change to the app.
+
 ## [1.1.0] - 2026-12-23
 
 ### Added
