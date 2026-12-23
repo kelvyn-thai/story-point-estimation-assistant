@@ -29,7 +29,7 @@ The stub keeps data in memory only; a reload clears it. Jira is only queried whe
 npm test
 ```
 
-Runs `node --test tests/*.test.js`: `core` (calculation, split, exports), `jira` (parsing, client, discovery, `isError`), `store` (normalization, migration) and `version` (version consistency).
+Runs `node --test tests/*.test.js`: `core` (calculation, split, exports), `jira` (parsing, client, discovery, `isError`), `store` (normalization, migration), `version` (version consistency) and `page` (every runtime script parses, `styles.css` has no color outside the token blocks).
 
 ## Capability gate
 
@@ -45,7 +45,7 @@ Compares the capabilities the code uses with `release/capabilities.json`. It nev
 
 ## Releasing
 
-`package.json` holds the only hand-edited version. `src/version.js` (what the page shows in Settings) is generated from it.
+`package.json` holds the only hand-edited version. `src/version.js` (what the page shows at the bottom of the rail) is generated from it.
 
 1. Move the notes in `CHANGELOG.md` under a new `## [x.y.z] - date` heading.
 2. Run `npm version <x.y.z>`. It bumps `package.json`, regenerates and stages `src/version.js` (the `version` script runs `scripts/sync-version.mjs`), commits and creates the `vx.y.z` tag.

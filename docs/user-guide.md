@@ -7,7 +7,7 @@ All screenshots use synthetic demo data (`DEMO-` keys, generic names). For the r
 ![Estimation tab with demo data](images/estimation-overview.png)
 
 1. **Pick a ticket.** Filter by sprint, assignee and issue type, or search by key or title, then choose a Story or Work in the ticket selector. If the selected ticket is hidden by a filter it stays in the selector.
-2. **Load tickets.** Without a Jira connection the page opens with demo data (a banner says so). With a Jira project key set in Settings, the page loads sprint tickets read-only on start; **Refresh Jira data** reloads. In live mode, typing a full issue key and pressing Enter looks it up in Jira if it is not already loaded.
+2. **Load tickets.** Without a Jira connection the page opens with demo data (a banner says so). With a Jira project key set in Settings, the page loads sprint tickets read-only on start; the **Refresh** button in the top bar reloads, and the Jira chip beside it shows live, demo data, loading or error. In live mode, typing a full issue key and pressing Enter looks it up in Jira if it is not already loaded.
 3. **Assess subtasks.** Subtasks imported from Jira are read-only (key, title, assignee). **Import Jira subtasks** merges new ones in. **Add subtask** creates a local proposal that is never written to Jira; local subtasks can be edited and removed and take an assignee from a list.
 4. **Choose a reference task and Coins.** Pick a reference task from the framework. A task with one allowed value fixes the Coins; one with several shows a selector; **Custom assessment** takes any positive number. A subtask with no value is *unassessed* and is not counted as zero. The notes button opens a field for reasoning, assumptions and risks.
 5. **Add an estimation note (optional).** The *Estimation note* card under the subtask table takes up to 500 characters on why this ticket got its estimate, which helps when there is no subtask breakdown. It saves with the ticket and appears in the exports, the Explain estimation view and the Printable report. It never affects the calculation.
@@ -44,13 +44,12 @@ Shows the reference baseline (default 15 Coins = 3 SP), the raw calculation, the
 - **Story Point calibration:** reference Coins and Story Points, the SP scale, the status (assumed or calibrated) and team reference stories. "Calibrated" needs at least one reference story.
 - **Jira preferences:** optional Jira site, default project key, sprint, assignee and issue types. No credentials are entered here.
 - **Saved data:** where your data is stored, and **Reset my saved data** (asks for confirmation).
-- **Version:** the installed app version appears in small text at the bottom of the tab.
 
 ## Left rail
 
 ![Collapsed navigation rail](images/collapsed-rail.png)
 
-The `«` button collapses the rail to icons. The choice is saved per user when storage is available.
+The panel button at the top of the rail collapses it to icons. The choice is saved per user when storage is available. The installed app version is shown at the bottom of the rail.
 
 ## Install as an app
 
