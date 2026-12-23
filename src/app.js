@@ -261,7 +261,7 @@
     const toggle = h('button', { class: 'nav-toggle icon-btn', type: 'button', id: 'nav-toggle', 'aria-controls': 'side-nav', 'aria-expanded': String(!S.navCollapsed), 'aria-label': 'Collapse navigation', title: 'Collapse navigation',
       onclick: () => { S.navCollapsed = !S.navCollapsed; paintNav(); store.save('ui', () => ({ v: 1, navCollapsed: S.navCollapsed })); } }, icon('panel'));
     app.append(h('div', { class: 'shell' + (S.navCollapsed ? ' collapsed' : '') },
-      h('aside', { class: 'sidebar', id: 'side-nav' },
+      h('aside', { class: 'sidebar', id: 'side-nav', 'aria-label': 'Estimation Assistant' },
         h('div', { class: 'side-top' }, icon('coins', 'ico logo'), h('div', { class: 'brand' }, 'Estimation Assistant'), toggle),
         h('nav', { class: 'nav', role: 'tablist', 'aria-label': 'Main', 'aria-orientation': 'vertical' }, tab('estimation', 'Estimation', 'calculator'), tab('settings', 'Settings', 'settings')),
         h('div', { class: 'rail-foot' }, installRow,
