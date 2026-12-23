@@ -41,7 +41,7 @@ Compares the capabilities the code uses with `release/capabilities.json`. It nev
 
 ## CI
 
-`.github/workflows/ci.yml` runs on pull requests and pushes to `main`: `npm test`, then the capability gate.
+`.github/workflows/ci.yml` runs on pull requests and pushes to `main`: `npm test`, `node scripts/sync-version.mjs --check`, then the capability gate.
 
 ## Releasing
 

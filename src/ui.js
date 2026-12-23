@@ -141,6 +141,7 @@
     return { close, el: pop };
   }
 
+  // Icon paths: Lucide "coins" (https://lucide.dev), ISC License, (c) Lucide Contributors. See THIRD_PARTY_NOTICES.md.
   function coin(large) {
     const ns = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(ns, 'svg');

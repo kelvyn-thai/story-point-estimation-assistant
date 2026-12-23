@@ -804,7 +804,7 @@
     const paintDerived = () => { derived.textContent = cap.historicalSubtasks + ' × ' + cap.avgTS + ' = ' + C.fmt(C.baselineCapacity(cap)) + ' ' + C.unitLabel(fw.abbr, C.baselineCapacity(cap)) + ' per developer per sprint'; };
     paintDerived();
     const capCard = h('section', { class: 'card', 'aria-labelledby': 'sec-cap' }, h('h2', { id: 'sec-cap' }, 'Capacity baseline'),
-      h('p', { class: 'muted' }, 'Initial historical delivery reference from previous FE delivery, not an individual productivity target or a verified company-wide standard.'),
+      h('p', { class: 'muted' }, 'Example baseline, not an individual productivity target. Replace it with your own team's delivery history.'),
       h('div', { class: 'grid3' },
         labeledInput('Historical completed subtasks per sprint', { type: 'number', min: '0', step: '1', value: cap.historicalSubtasks, oninput: (e) => { cap.historicalSubtasks = Number(e.target.value) || 0; paintDerived(); save(); } }),
         labeledInput(lab('Average ' + fw.abbr + ' per subtask'), { type: 'number', min: '0', step: '0.5', value: cap.avgTS, oninput: (e) => { cap.avgTS = Number(e.target.value) || 0; paintDerived(); save(); } })),
