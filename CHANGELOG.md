@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/). `package.json` is the single source of the version; see [docs/development.md](docs/development.md#releasing).
 
+## [1.0.1] - 2026-12-23
+
+### Added
+- `SECURITY.md` with the private vulnerability reporting route.
+- `THIRD_PARTY_NOTICES.md`: the coin icon uses paths from Lucide (ISC License).
+
+### Changed
+- Demo data uses a neutral sample scenario and sprint names.
+- `.claude/` is ignored.
+
 ## [1.0.0] - 2026-12-21
 
 ### Added
