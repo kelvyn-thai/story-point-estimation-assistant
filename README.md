@@ -1,6 +1,6 @@
-# Estimation Assistant
+# Story Point Estimation Assistant
 
-A single-page Claude Artifact that helps engineering teams prepare Story Point estimates before Planning Poker. It reads a Jira Story or Work item, lets you size its subtasks in a technical unit (Coins), and turns the total into a proposed Story Point, a capacity check and a suggested split. It never writes to Jira.
+A single-page Claude Artifact (shown in the app as "Estimation Assistant") that helps engineering teams prepare Story Point estimates before Planning Poker. It reads a Jira Story or Work item, lets you size its subtasks in a technical unit (Coins), and turns the total into a proposed Story Point, a capacity check and a suggested split. It never writes to Jira.
 
 Built for frontend and engineering teams that want a structured starting point for the Planning Poker conversation.
 
